@@ -2,9 +2,9 @@ import builtins
 import math
 
 import pytest
-from sympy import Abs, Expr, Function, IndexedBase, Lambda, MatrixSymbol, Max, \
-  Min, Mod, Or, Piecewise, Sum, Symbol, atan2, cos, erf, exp, floor, gamma, log, pi, \
-  sin, sqrt, symbols
+from sympy import Abs, Dict, Dummy, Expr, Function, Idx, IndexedBase, Lambda, \
+  MatrixSymbol, Max, Min, Mod, Or, Piecewise, Product, Rational, Sum, Symbol, Tuple, atan2, \
+  besselj, cos, erf, exp, floor, gamma, log, pi, sin, sqrt, symbols
 from sympy.codegen.ast import FunctionCall
 from sympy.codegen.cfunctions import log1p
 from sympy.utilities.lambdify import implemented_function
@@ -79,21 +79,30 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
 @pytest.mark.parametrize(
   'function, message',
   [
-    (x + Symbol(CODE), 'not a valid variable name'),
-    (Sum(x, (Symbol(f'i in [{CODE}] for i'), 1, 3)), 'not a valid variable name'),
-    (Lambda(Symbol(CODE), x), 'not a valid variable name'),
+    (x + Symbol(CODE), 'not in variables'),
+    (Sum(x, (Symbol(f'i in [{CODE}] for i'), 1, 3)), 'mathematical'),
+    (Lambda(Symbol(CODE), x), 'mathematical'),
     (x + y, "not in variables: 'y'"),
-    (Function('record_execution')(x), 'not a mathematical function'),
-    (x + Function(f'{CODE} or abs')(x), 'not a mathematical function'),
+    (Function('record_execution')(x), 'mathematical'),
+    (x + Function(f'{CODE} or abs')(x), 'mathematical'),
     (
       implemented_function('f', lambda value: builtins.record_execution(value))(x),
-      'not a mathematical function'
+      'mathematical'
     ),
-    (x + CustomFunction(x), 'not a mathematical function'),
-    (x + CustomExpression(), 'not a mathematical function'),
-    (FunctionCall('record_execution', [x]), 'not a mathematical function'),
-    (x + IndexedBase(f'{CODE} or a')[0], 'not a mathematical function'),
-    (x + MatrixSymbol(f'{CODE} or a', 1, 1)[0, 0], 'not a mathematical function')
+    (x + CustomFunction(x), 'mathematical'),
+    (x + CustomExpression(), 'mathematical'),
+    (FunctionCall('record_execution', [x]), 'mathematical'),
+    (x + IndexedBase(f'{CODE} or a')[0], 'not in variables'),
+    (x + MatrixSymbol(f'{CODE} or a', 1, 1)[0, 0], 'not in variables'),
+    (Sum(x, (Symbol(f'i in [1]) + {CODE} + sum(x for i'), 1, 3)), 'mathematical'),
+    (Sum(x, (Symbol('eval in [1]) + eval("1") + sum(x for i'), 1, 3)), 'mathematical'),
+    (Sum(x, (Symbol('i in [().__class__] for i'), 1, 3)), 'mathematical'),
+    (Sum(x, (Symbol(f'i in [1]))\n{CODE}\n(sum(x for i'), 1, 3)), 'mathematical'),
+    (besselj(0, x), "'besselj'"),
+    (Product(x + i, (i, 1, 3)), 'Product'),
+    (Tuple(x, x), 'mathematical'),
+    (Dict({x: 1}), 'mathematical'),
+    (Lambda(x, x), 'mathematical')
   ],
   ids = [
     'symbol',
@@ -107,7 +116,16 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
     'custom_expression',
     'code_generation',
     'indexed',
-    'matrix_symbol'
+    'matrix_symbol',
+    'closed_sum',
+    'hidden_builtin',
+    'attribute',
+    'new_line',
+    'function_without_translation',
+    'operation_without_translation',
+    'sympy_tuple',
+    'sympy_dict',
+    'sympy_lambda'
   ]
 )
 def test_population_rejects_expressions_that_are_not_only_math(
@@ -119,6 +137,49 @@ def test_population_rejects_expressions_that_are_not_only_math(
     build_population(function).canonical_algorithm(ITERATIONS = 1)
 
   assert executions == []
+
+def function_without_arguments():
+  # The options are needed to create some expressions with it.
+  return Function(CODE, free_symbols = '', args = '')
+
+@pytest.mark.parametrize(
+  'build_function',
+  [
+    lambda: sin(function_without_arguments(), evaluate = False),
+    lambda: x + Sum(x, (i, 1, function_without_arguments())),
+    lambda: Dict({x: Function(CODE)}),
+    lambda: Tuple(Function(CODE)),
+    pytest.param(
+      lambda: Rational.from_coprime_ints(CODE, 3),
+      marks = pytest.mark.skipif(
+        not hasattr(Rational, 'from_coprime_ints'),
+        reason = 'It was added in a recent version of SymPy'
+      )
+    )
+  ],
+  ids = ['function_argument', 'sum_limit', 'dict', 'tuple', 'rational']
+)
+def test_population_rejects_text_outside_of_the_arguments(
+  build_function,
+  executions
+) -> None:
+  with pytest.raises(ValueError, match = 'mathematical'):
+    build_population(build_function()).canonical_algorithm(ITERATIONS = 1)
+
+  assert executions == []
+
+@pytest.mark.parametrize(
+  'index',
+  [i, Idx('i'), Dummy('i'), Symbol('lambda'), Symbol('k_{1}')],
+  ids = ['symbol', 'idx', 'dummy', 'keyword', 'subscript']
+)
+def test_population_accepts_any_name_for_the_index_of_a_sum(index) -> None:
+  _, solution, result, _ = build_population(
+    Sum(x * index, (index, 1, 3))
+  ).canonical_algorithm(RANDOM_SEED = 1)
+
+  assert solution == {'x': 1.0}
+  assert float(result) == 6
 
 @pytest.mark.parametrize(
   'function, expected',
@@ -184,7 +245,7 @@ def test_example_does_not_execute_the_variable_names(monkeypatch, executions) ->
 
   assert executions == []
 
-@pytest.mark.parametrize('name', ['x', 'E'])
+@pytest.mark.parametrize('name', ['x', 'E', '\u03bc'])
 def test_example_solves_the_typed_equation(monkeypatch, name) -> None:
   # 2 * name ^ 2 = 3
   answer_example(monkeypatch, name, '2', '2', '3', 'y', '0', '4', '1')
@@ -192,4 +253,13 @@ def test_example_solves_the_typed_equation(monkeypatch, name) -> None:
   _, solution, result, _, _ = canonical_algorithm(random_seed = 1)
 
   assert solution == {name: 0.0}
+  assert float(result) == -3
+
+def test_example_accepts_names_that_python_normalizes(monkeypatch) -> None:
+  # Python reads the micro sign as the greek letter mu.
+  answer_example(monkeypatch, '\u00b5', '2', '2', '3', 'y', '0', '4', '1')
+
+  _, solution, result, _, _ = canonical_algorithm(random_seed = 1)
+
+  assert list(solution.values()) == [0.0]
   assert float(result) == -3

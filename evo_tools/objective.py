@@ -1,19 +1,38 @@
+import ast
+import builtins
+import math
 from keyword import iskeyword
 from numbers import Number
-from typing import Any, List
+from typing import Any, Callable, List, Set
 
-from sympy import Basic, Symbol, preorder_traversal
+from sympy import Basic, Dummy, lambdify, preorder_traversal
 from sympy.core.function import AppliedUndef
-from sympy.core.symbol import Str
+from sympy.printing.pycode import PythonCodePrinter
 
-# SymPy modules with the operations and functions that an objective can use. Other
-# modules, such as sympy.codegen.ast, can represent code.
-MATHEMATICAL_MODULES = (
-  'sympy.codegen.cfunctions',
-  'sympy.concrete',
-  'sympy.core',
-  'sympy.functions',
-  'sympy.logic'
+# Everything that the code of an objective can have. SymPy writes sums as
+# builtins.sum(... for i in range(...)).
+ALLOWED_MODULES = frozenset(['builtins', 'math'])
+ALLOWED_FUNCTIONS = frozenset(['abs', 'max', 'min', 'range', 'sum']).union(
+  name for name in dir(math) if not name.startswith('_')
+)
+ALLOWED_SYNTAX = (
+  ast.Attribute,
+  ast.BinOp,
+  ast.BoolOp,
+  ast.Call,
+  ast.Compare,
+  ast.Constant,
+  ast.Expression,
+  ast.GeneratorExp,
+  ast.IfExp,
+  ast.Name,
+  ast.UnaryOp,
+  ast.boolop,
+  ast.cmpop,
+  ast.comprehension,
+  ast.expr_context,
+  ast.operator,
+  ast.unaryop
 )
 
 def validate_variable_names(names: List[str]) -> None:
@@ -53,46 +72,121 @@ def validate_objective_type(function: Any) -> None:
       f'{type(function).__name__}'
     )
 
-def _is_mathematical(node: Any) -> bool:
-  # Str is plain text, and AppliedUndef is a function without a definition or with
-  # a Python function as its definition.
-  if isinstance(node, (AppliedUndef, Str)):
-    return False
-
-  module = type(node).__module__ or ''
-
-  return any(
-    module == allowed_module or module.startswith(f'{allowed_module}.')
-    for allowed_module in MATHEMATICAL_MODULES
+def _reject(part: str) -> None:
+  raise ValueError(
+    'The objective function can only have mathematical operations and functions. '
+    f'This is not supported: {part}'
   )
 
-def validate_expression(expression: Basic, variables_array: List[str]) -> None:
+def _validate_code(code: str, variables: Set[str]) -> None:
   """
-  Function to check that an expression only has mathematical operations and
-  functions of the given variables. SymPy creates source code with the expression
-  and executes it, so anything else could execute other code.
+  Function to check that the source code of an objective only calculates a number.
+
+  Args:
+    code (str):
+      Python expression to check. It is not executed.
+
+    variables (Set[str]):
+      Names of the variables that the code can use.
+
+  Raises:
+    ValueError: when the code has something that is not in ALLOWED_SYNTAX, or uses
+    a name that is not a variable or one of ALLOWED_FUNCTIONS.
+  """
+  try:
+    nodes = list(ast.walk(ast.parse(code, mode = 'eval')))
+  except SyntaxError:
+    _reject(repr(code))
+
+  # Python normalizes the names of the code, so they are read from it.
+  indexes = {
+    node.id
+    for node in nodes
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+  }
+
+  # An index only exists inside of its sum. Outside of it, the same name would be
+  # the one of Python.
+  for name in indexes.intersection(dir(builtins)):
+    _reject(repr(name))
+
+  names = ALLOWED_FUNCTIONS | ALLOWED_MODULES | indexes | {
+    ast.parse(name, mode = 'eval').body.id for name in variables
+  }
+
+  for node in nodes:
+    if not isinstance(node, ALLOWED_SYNTAX):
+      _reject(type(node).__name__)
+
+    if isinstance(node, ast.Name) and node.id not in names:
+      _reject(repr(node.id))
+
+    if isinstance(node, ast.Attribute) and not (
+      isinstance(node.value, ast.Name)
+      and node.value.id in ALLOWED_MODULES
+      and node.attr in ALLOWED_FUNCTIONS
+    ):
+      _reject(repr(node.attr))
+
+class _ObjectivePrinter(PythonCodePrinter):
+  """
+  Printer that lambdify uses to convert an objective to source code. It checks the
+  code before lambdify executes it.
+  """
+  def __init__(self, variables_array: List[str]) -> None:
+    # The same settings that lambdify uses for the math module.
+    super().__init__({
+      'fully_qualified_modules': False,
+      'inline': True,
+      'allow_unknown_functions': True,
+      'user_functions': {}
+    })
+    self._variables = set(variables_array)
+
+  def doprint(self, expr: Any, assign_to: Any = None) -> str:
+    try:
+      code = super().doprint(expr, assign_to)
+    except NotImplementedError:
+      _reject(str(expr))
+
+    if isinstance(expr, Dummy):
+      # lambdify creates these variables to replace the ones of a Subs.
+      self._variables.add(code)
+
+    _validate_code(code, self._variables)
+
+    return code
+
+def compile_objective(
+  expression: Basic,
+  variables_array: List[str]
+) -> Callable[..., Any]:
+  """
+  Function to convert a SymPy expression to a Python function, which is faster to
+  evaluate. SymPy does it by creating source code and executing it, so the
+  expression and the code are checked first.
 
   Args:
     expression (Basic):
-      SymPy expression to check.
+      SymPy expression to convert.
 
     variables_array (List[str]):
-      Names of the variables.
+      Names of the variables, in the order of the arguments of the function.
 
   Raises:
-    ValueError: when a part of the expression is not mathematical, or when it has
-    a symbol that is not one of the variables.
-  """
-  for node in preorder_traversal(expression):
-    if not _is_mathematical(node):
-      raise ValueError(
-        f'{type(node).__name__} is not a mathematical function supported in the '
-        'objective function'
-      )
+    ValueError: when the name of a variable is not valid, or the expression has
+    symbols that are not variables or anything that is not mathematical.
 
-    # It includes the symbols that are not variables, such as the index of a sum.
-    if isinstance(node, Symbol):
-      validate_variable_names([node.name])
+  Returns:
+    Callable[..., Any]: the function.
+  """
+  validate_variable_names(variables_array)
+
+  for node in preorder_traversal(expression):
+    # A function without a definition can have any name, also the one of a function
+    # of Python, and any Python function as its implementation.
+    if not isinstance(node, Basic) or isinstance(node, AppliedUndef):
+      _reject(str(node))
 
   unknown_symbols = {str(symbol) for symbol in expression.free_symbols}
   unknown_symbols.difference_update(variables_array)
@@ -103,3 +197,10 @@ def validate_expression(expression: Basic, variables_array: List[str]) -> None:
     raise ValueError(
       f'The objective function has symbols that are not in variables: {names}'
     )
+
+  return lambdify(
+    variables_array,
+    expression,
+    modules = 'math',
+    printer = _ObjectivePrinter(variables_array)
+  )

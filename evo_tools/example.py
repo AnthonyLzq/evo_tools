@@ -1,4 +1,5 @@
 from time import time
+from unicodedata import normalize
 from sympy import Symbol, sympify, exp
 from typing import Tuple, List, Dict
 
@@ -8,6 +9,8 @@ from evo_tools.population import Population
 def generate_variables_and_equation() -> Tuple[str, str]:
   while True:
     variables = input('Welcome, please ingress your variables space separated (x y z ...): ')
+    # Python normalizes the names that it reads, so sympify would not find them.
+    variables = normalize('NFKC', variables)
     coefficients = input('- Please, ingress your coefficients space separated: ')
     exponents = input('- Please, ingress the exponent space separated for each variable: ')
     expected_result: float = float(input('- Please, ingress your expected result: '))

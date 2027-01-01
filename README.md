@@ -128,18 +128,19 @@ from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 ### Objective function
 
 `function` must be a SymPy expression that only uses mathematical operations and
-functions, or a number. Its symbols must be in `variables`, and their names must be
+functions, or a number. Its symbols must be in `variables`, whose names must be
 valid Python names, such as `x` or `x_1`.
 
-Anything else raises a `ValueError` when the `Population` is created: text, dicts,
-Python functions, undefined functions such as `Function('f')(x)`, and your own SymPy
-classes. SymPy converts the expression to Python code to evaluate it, and these
-checks prevent it from containing other code.
+Anything else raises a `ValueError` when the `Population` is created. For example,
+text, dicts, Python functions, and undefined functions such as `Function('f')(x)`.
+SymPy converts the expression to Python code to evaluate it. That code is checked
+before it runs, and it can only have operations, your variables and functions of the
+`math` module.
 
 > [!WARNING]
-> Never use `sympy.sympify` or `sympy.parse_expr` with text that you do not trust,
-> such as the input of a web form. They execute the text before `Population` can
-> check it.
+> Never pass text that you do not trust to SymPy, such as the input of a web form.
+> `sympify` and `parse_expr` execute it, and so do calls such as `sin(text)` or
+> `expression.subs(x, text)`. This happens before `Population` can check anything.
 
 ### Ranges and precision
 

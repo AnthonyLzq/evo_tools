@@ -1,4 +1,4 @@
-from sympy import exp, lambdify, sympify
+from sympy import exp, sympify
 from typing import Dict, List, Tuple, Union
 
 from evo_tools.bin_gray import GRID_STARTS
@@ -8,9 +8,7 @@ from evo_tools.canonical import finalize_canonical_result, \
   validate_early_stopping_parameters
 from evo_tools.domain import build_sub_populations, validate_variable_count
 from evo_tools.models import Individual, SubPopulation
-from evo_tools.objective import validate_expression, \
-  validate_objective_type, \
-  validate_variable_names
+from evo_tools.objective import compile_objective, validate_objective_type
 from evo_tools.randomness import seeded_random_generator
 
 # ParentSelectionMethods = Literal['fitness_proportionate', 'roulette', 'tournament']
@@ -152,15 +150,9 @@ class Population():
       grid_start
     )
     validate_variable_count(self._variables_array, self._sub_populations)
-    validate_variable_names(self._variables_array)
-    validate_expression(self._parsed_function, self._variables_array)
-
-    # lambdify creates source code with the names and the expression, and executes
-    # it. Both must be validated before this call.
-    self._objective_function = lambdify(
-      self._variables_array,
+    self._objective_function = compile_objective(
       self._parsed_function,
-      modules = 'math'
+      self._variables_array
     )
 
   def canonical_algorithm(
