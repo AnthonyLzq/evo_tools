@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Dict, List, Sequence, Tuple, Union
 
 from sympy import exp
@@ -141,6 +142,22 @@ def build_solution(
 
   return solution, function
 
+def _evaluate_objective_if_defined(
+  objective_function,
+  values: Sequence[float]
+) -> Union[float, None]:
+  """
+  Function to evaluate the objective only where it is a finite real number. It
+  returns None for divisions by zero, math domain errors, overflows, complex
+  numbers and infinite values.
+  """
+  try:
+    objective_value = float(objective_function(*values))
+  except (ArithmeticError, TypeError, ValueError):
+    return None
+
+  return objective_value if isfinite(objective_value) else None
+
 def evaluate_individual_objective(
   individual: Individual,
   index: int,
@@ -165,16 +182,16 @@ def evaluate_individual_objective(
     print(f'  fens: {decoded_numbers}')
 
   if should_print and len(binaries) != len(decoded_numbers):
-    if should_print:
-      print(f'  fitness: Fail\n')
+    print(f'  fitness: Fail\n')
 
     return None
 
-  objective_value = float(
-    objective_function(*decoded_numbers)
+  objective_value = _evaluate_objective_if_defined(
+    objective_function,
+    decoded_numbers
   )
 
   if should_print:
-    print(f'  fitness: {objective_value}\n')
+    print(f'  fitness: {"Fail" if objective_value is None else objective_value}\n')
 
   return objective_value

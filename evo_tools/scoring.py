@@ -69,6 +69,10 @@ def rank_population(
   objective_function,
   should_print: bool = False
 ) -> None:
+  """
+  Function to score and sort a population in place. Individuals whose objective
+  is not defined are removed from it.
+  """
   if len(population_sample) == 0:
     return
 
@@ -94,7 +98,8 @@ def rank_population(
       objective_values.append(objective_value)
       individual.set_objective_value(objective_value)
 
-  if len(objective_values) > 0:
-    assign_scores(population_sample, objective_values, minimize)
-
+  population_sample[:] = [
+    individual for individual in population_sample if individual.has_objective_value()
+  ]
+  assign_scores(population_sample, objective_values, minimize)
   sort_population_by_score(population_sample)

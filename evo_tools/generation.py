@@ -107,6 +107,12 @@ def initialize_canonical_state(
     should_print
   )
 
+  if len(current_population) == 0:
+    raise ValueError(
+      'The objective function is not defined for any individual of the initial '
+      'population. Check the ranges or increase the sample size'
+    )
+
   return (
     initial_population,
     current_population,

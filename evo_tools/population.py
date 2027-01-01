@@ -206,6 +206,10 @@ class Population():
       Exception: when a generation has a individual that is outside from all the
       given intervals.
 
+      ValueError: when the objective is not defined for any individual of the
+      initial population. Later individuals without a defined objective are
+      discarded.
+
     Returns:
       Tuple[List[float], Dict[str, float], exp, fitness_avg_list]: A tuple that
       contains the list of historical scores from each generation, a Dict with

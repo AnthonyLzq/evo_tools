@@ -135,6 +135,14 @@ Values start at the lower bound. The upper bound is included when the size of th
 range is a multiple of `precision`. Do not use more decimals in the bounds than in
 `precision`: values are rounded, so they could fall just outside of the range.
 
+### Undefined objectives
+
+Individuals whose objective is not a finite real number are discarded. This
+happens, for example, with `1 / x` at 0 or `log(x)` for negative values.
+
+If the objective is not defined for any individual of the initial population, the
+run raises a `ValueError`. Check the ranges or increase `sample_size`.
+
 ### Reproducible runs
 
 Pass `RANDOM_SEED` to get the same result every time you use the same arguments,

@@ -1,4 +1,5 @@
 from json import loads
+from math import nan
 from typing import Dict, List, Sequence, Tuple, Union
 
 from evo_tools.bin_gray import get_binary_from_custom_representation
@@ -73,11 +74,20 @@ class Individual():
     if self._objective_value is not None:
       return self._objective_value
 
-    return float(evaluate_function(
+    value = evaluate_function(
       self._function,
       self._variables_array,
       self._numbers_array
-    ))
+    )
+
+    try:
+      return float(value)
+    except TypeError:
+      # Complex numbers and divisions by zero are numbers for SymPy.
+      if value.is_number:
+        return nan
+
+      raise
 
   def __str__(self) -> str:
     return f'{{ \

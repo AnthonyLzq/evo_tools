@@ -467,6 +467,55 @@ def test_canonical_algorithm_returns_best_individual_of_the_whole_run(
   assert scores == [1.0, 2.0, 3.0]
   assert fitness_avg[1:] == [generation[3] for generation in generations]
 
+@pytest.mark.parametrize('should_print', [False, True])
+@pytest.mark.parametrize(
+  'function, expected_value, expected_result',
+  [
+    ('1 / x + x', 1, 2),
+    ('log(x) ** 2', 1, 0),
+    ('(x - 2) ** 0.5', 2, 0),
+    ('exp(x ** 5)', 0, 1)
+  ],
+  ids = ['division_by_zero', 'math_domain', 'complex_number', 'overflow']
+)
+def test_canonical_algorithm_discards_individuals_with_undefined_objective(
+  function,
+  expected_value,
+  expected_result,
+  should_print
+) -> None:
+  # The initial population holds the whole domain, so it has undefined points.
+  population = Population(
+    [(0, 5)],
+    1,
+    1,
+    0.5,
+    'x',
+    sympify(function),
+    sample_size = 6
+  )
+
+  scores, solution, result, fitness_avg = population.canonical_algorithm(
+    ITERATIONS = 6,
+    PRINT = should_print,
+    RANDOM_SEED = 1
+  )
+
+  assert solution == {'x': expected_value}
+  assert float(result) == expected_result
+  assert np.isfinite(scores).all()
+  assert np.isfinite(fitness_avg).all()
+  assert all(
+    individual.has_objective_value()
+    for individual in population._current_population
+  )
+
+def test_canonical_algorithm_rejects_objective_undefined_everywhere() -> None:
+  population = Population([(0, 5)], 1, 1, 0.5, 'x', sympify('log(-x - 1)'))
+
+  with pytest.raises(ValueError, match = 'not defined for any individual'):
+    population.canonical_algorithm(ITERATIONS = 6, RANDOM_SEED = 1)
+
 @pytest.mark.parametrize('mutation_method', MUTATION_METHODS)
 @pytest.mark.parametrize('crossover_method', CROSSOVER_METHODS)
 def test_canonical_algorithm_keeps_gray_code_consistent_with_binary(
@@ -629,7 +678,7 @@ def test_canonical_algorithm_keeps_initial_population_without_random_seed() -> N
 
 @pytest.mark.parametrize(
   'function, error',
-  [('x + 1', None), ('1 / x', ZeroDivisionError)],
+  [('x + 1', None), ('log(-x - 1)', ValueError)],
   ids = ['completed_run', 'failed_run']
 )
 def test_canonical_algorithm_random_seed_only_affects_its_own_run(
