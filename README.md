@@ -161,3 +161,23 @@ improving. Set `EARLY_STOPPING = False` to always run every iteration.
 
 If your objective has very small values, lower `EARLY_STOPPING_TOLERANCE`.
 Otherwise, real improvements may be ignored.
+
+## Upgrading from 2.x
+
+Version 3.0.0 has these incompatible changes:
+
+- **Objective function:** it must be a SymPy expression. Strings raise a
+  `ValueError`; convert the ones you trust with `sympy.sympify`.
+- **Solution values:** `solution` has `float` values instead of `str`.
+- **Random seed:** `random.seed` and `numpy.random.seed` no longer affect the
+  algorithm. Use `RANDOM_SEED`.
+- **Early stopping:** the stop criterion changed, so the number of generations
+  may be different. See [Early stopping](#early-stopping).
+- **`range_of_numbers_binary_and_gray`:** it returns the full range by default
+  instead of 80 random numbers. Pass `population_sample` to get fewer numbers,
+  evenly spaced.
+- **Private methods of `Population`:** they were removed. Their logic is now in
+  separate modules.
+- **Requirements:** Python 3.10 or later. `pandas` is no longer installed.
+- **Console scripts:** `test_algorithm` and `test_bin_gray` were removed. Use
+  `pytest`.
