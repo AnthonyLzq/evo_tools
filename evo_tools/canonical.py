@@ -199,6 +199,7 @@ def run_canonical_algorithm(
       should_print
     )
   selection_strength = 0.0
+  best_individual_ever = best_individual
   best_objective = best_individual.get_fitness()
   stalled_iterations = 0
   end = time()
@@ -234,6 +235,17 @@ def run_canonical_algorithm(
         should_print
       )
     scores.append(best_individual.get_score())
+
+    # Offspring can replace the whole population, so the best individual of the
+    # run may not survive until the last generation.
+    if _has_best_objective_improved(
+      best_individual.get_fitness(),
+      best_individual_ever.get_fitness(),
+      minimize,
+      0.0
+    ):
+      best_individual_ever = best_individual
+
     fitness_avg_list.append(fitness_avg)
     best_objective, stalled_iterations = _update_early_stopping_state(
       best_individual.get_fitness(),
@@ -273,7 +285,7 @@ def run_canonical_algorithm(
   return (
     initial_population,
     current_population,
-    best_individual,
+    best_individual_ever,
     selection_strength,
     current_iteration,
     scores,

@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from evo_tools.generation import _compose_next_population, initialize_canonical_state
 from evo_tools.initialization import select_initial_population
+from evo_tools.models import Individual
 from evo_tools.population import Population
 from evo_tools.scoring import rank_population
 from evo_tools.selection import select_parents_by_fitness_proportionate, \
@@ -417,6 +418,47 @@ def test_canonical_algorithm_prints_population_for_symbols_with_assumptions(
 
   assert 'fitness=7.0' in output
   assert f'Evaluation: {result}' in output
+
+@pytest.mark.parametrize('minimize', [True, False])
+@pytest.mark.parametrize(
+  'generation_values, expected_value',
+  [
+    ([2, 3, 1], 2),
+    ([3, 1, 2], 2),
+    ([5, 6, 5], 4)
+  ],
+  ids = ['first_generations', 'last_generation', 'initial_population']
+)
+def test_canonical_algorithm_returns_best_individual_of_the_whole_run(
+  generation_values,
+  expected_value,
+  minimize
+) -> None:
+  # The sampled initial population only holds the range bounds: 4 and 8.
+  x = symbols('x')
+  objective = (x - 2) ** 2 if minimize else -(x - 2) ** 2
+  population = Population([(4, 8)], 1, 1, 0.05, 'x', objective, sample_size = 2)
+  generations = []
+
+  for index, value in enumerate(generation_values):
+    individual = Individual('0', '0', index + 1, [1], f'[{value}]', objective, ['x'])
+    individual.set_objective_value(float(objective.subs(x, value)))
+    generations.append(([individual], individual, 0.0, individual.get_fitness()))
+
+  with patch(
+    'evo_tools.canonical.run_canonical_iteration',
+    side_effect = generations
+  ):
+    scores, solution, result, fitness_avg = population.canonical_algorithm(
+      ITERATIONS = len(generations) + 1,
+      MINIMIZE = minimize,
+      RANDOM_SEED = 1
+    )
+
+  assert solution == {'x': float(expected_value)}
+  assert float(result) == float(objective.subs(x, expected_value))
+  assert scores == [1.0, 2.0, 3.0]
+  assert fitness_avg[1:] == [generation[3] for generation in generations]
 
 def test_canonical_algorithm_solves_reference_knapsack_case() -> None:
   weights = [10, 20, 30, 5, 15, 25, 7, 12, 18, 3]

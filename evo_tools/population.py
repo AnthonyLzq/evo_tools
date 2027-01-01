@@ -61,8 +61,8 @@ class Population():
     First population selected by the canonical algorithm.
 
   _best_individual: Individual
-    Individual with the highest score in the current population. That means it
-    is the closest to the actual solution.
+    Individual with the best objective value found during the whole run. It may
+    not be part of the current population.
   """
 
   def __init__(
@@ -208,8 +208,9 @@ class Population():
     Returns:
       Tuple[List[float], Dict[str, float], exp, fitness_avg_list]: A tuple that
       contains the list of historical scores from each generation, a Dict with
-      the solution for each given variable, the result calculated for the
-      obtained solution and the average of the fitness per each generation.
+      the best solution found during the whole run for each given variable, the
+      result calculated for that solution and the average of the fitness per
+      each generation.
     """
     validate_canonical_methods(
       PARENT_SELECTION_METHOD,
