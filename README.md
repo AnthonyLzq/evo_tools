@@ -125,6 +125,25 @@ It also exposes the supported crossover and mutation methods:
 from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 ```
 
+### Reproducible runs
+
+Pass `RANDOM_SEED` to get the same result every time you use the same arguments,
+even on a `Population` that has already run:
+
+```python
+first_run = population.canonical_algorithm(RANDOM_SEED = 42)
+second_run = population.canonical_algorithm(RANDOM_SEED = 42)
+
+assert first_run == second_run
+```
+
+- The seed only affects its own run. Later runs without a seed stay random.
+- A seeded run samples a new initial population. Without a seed, the same
+  `Population` reuses the initial population of its previous run.
+- `RANDOM_SEED` is not related to `SEED`, which sets how many pairs of parents
+  are selected, as a fraction of the sample size.
+- Results may change between NumPy versions.
+
 ### Early stopping
 
 By default, a run can end before `ITERATIONS` when the best objective value stops

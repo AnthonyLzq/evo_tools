@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 import numpy as np
 import pytest
 from sympy import Piecewise, symbols, sympify
@@ -7,6 +9,7 @@ from evo_tools.generation import _compose_next_population, initialize_canonical_
 from evo_tools.initialization import select_initial_population
 from evo_tools.models import Individual
 from evo_tools.population import Population
+from evo_tools.randomness import random_probability
 from evo_tools.scoring import rank_population
 from evo_tools.selection import select_parents_by_fitness_proportionate, \
   select_parents_by_roulette, select_parents_by_tournament
@@ -541,6 +544,82 @@ def test_canonical_algorithm_is_reproducible_with_random_seed() -> None:
   )
 
   assert first_result == second_result
+
+def test_canonical_algorithm_random_seed_repeats_on_a_reused_population() -> None:
+  x, y = symbols('x y')
+
+  def build():
+    return Population(
+      [(-5, 5), (-5, 5)],
+      0.1,
+      0.8,
+      0.1,
+      'x y',
+      (x - 1) ** 2 + (y + 2) ** 2,
+      sample_size = 20
+    )
+
+  reused_population = build()
+  expected_result = build().canonical_algorithm(ITERATIONS = 8, RANDOM_SEED = 42)
+
+  # Neither an unseeded run nor one with another seed can affect the next one.
+  reused_population.canonical_algorithm(ITERATIONS = 8)
+  reused_population.canonical_algorithm(ITERATIONS = 8, RANDOM_SEED = 7)
+
+  assert reused_population.canonical_algorithm(
+    ITERATIONS = 8,
+    RANDOM_SEED = 42
+  ) == expected_result
+  assert reused_population.canonical_algorithm(
+    ITERATIONS = 8,
+    RANDOM_SEED = 42
+  ) == expected_result
+
+def test_canonical_algorithm_keeps_initial_population_without_random_seed() -> None:
+  population = Population(
+    [(-5, 5)],
+    0.1,
+    0.8,
+    0.1,
+    'x',
+    sympify('x ** 2'),
+    sample_size = 20
+  )
+
+  population.canonical_algorithm(ITERATIONS = 3)
+  initial_population = population._initial_population.copy()
+  population.canonical_algorithm(ITERATIONS = 3)
+
+  assert population._initial_population == initial_population
+
+@pytest.mark.parametrize(
+  'function, error',
+  [('x + 1', None), ('1 / x', ZeroDivisionError)],
+  ids = ['completed_run', 'failed_run']
+)
+def test_canonical_algorithm_random_seed_only_affects_its_own_run(
+  function,
+  error
+) -> None:
+  next_values = []
+
+  for _ in range(2):
+    population = Population(
+      [(0, 2)],
+      1,
+      1,
+      0.05,
+      'x',
+      sympify(function),
+      sample_size = 3
+    )
+
+    with pytest.raises(error) if error else nullcontext():
+      population.canonical_algorithm(ITERATIONS = 3, RANDOM_SEED = 1)
+
+    next_values.append(random_probability())
+
+  assert next_values[0] != next_values[1]
 
 def test_canonical_algorithm_early_stopping_waits_for_min_iterations() -> None:
   population = Population(

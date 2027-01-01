@@ -7,7 +7,7 @@ from evo_tools.canonical import finalize_canonical_result, \
   validate_early_stopping_parameters
 from evo_tools.domain import build_sub_populations, validate_variable_count
 from evo_tools.models import Individual, SubPopulation
-from evo_tools.randomness import seed_random_generators
+from evo_tools.randomness import seeded_random_generator
 
 # ParentSelectionMethods = Literal['fitness_proportionate', 'roulette', 'tournament']
 # CrossoverMethods = Literal['one_point', 'two_points', 'uniform']
@@ -165,27 +165,28 @@ class Population():
     4. a loop:
       4.1. crossover
       4.2. selection
-      4.3. validate error, if error <= 1e-3, break, else continue
+      4.3. stop early if the best objective stalled, else continue
     5. calculates the solution and return it
 
     Args:
-      SAMPLE_SIZE (int): sample size of the population to work with.
       ITERATIONS (int, optional): number of iterations for the algorithm.
-      Defaults to 200.
+      Defaults to 100.
       MINIMIZE (bool, optional): a boolean that indicates if the problem
       is it a minimization or maximization problem. Defaults to True.
       SEED (float, optional): fraction of the sample size to fix the maximum
-      number of parents. Defaults to 1.8.
+      number of parents. Defaults to 1.1.
       PRINT (bool, optional): a boolean that indicates if the output should be
       printed. Defaults to False.
       PARENT_SELECTION_METHOD (ParentSelectionMethods, optional): a method to
       select the parents. Defaults to 'fitness_proportionate'.
-      CHILDREN_GENERATION_METHOD (CrossoverMethods, optional): a method to
+      CROSSOVER_METHOD (CrossoverMethods, optional): a method to
       crossover. Defaults to 'one_point'.
       MUTATION_METHOD (MutationMethods, optional): a method to mutate. Default
       to 'one_point'.
-      RANDOM_SEED (int | None, optional): seed applied to the internal NumPy
-      random generator before the algorithm runs. Defaults to None.
+      RANDOM_SEED (int | None, optional): seed for this run only. The same seed
+      and arguments always give the same result, because a seeded run samples a
+      new initial population. Without a seed, the initial population of the
+      previous run is reused. Defaults to None.
       EARLY_STOPPING (bool, optional): whether to stop when the best objective
       stops improving. Defaults to True.
       EARLY_STOPPING_MIN_ITERATIONS (int, optional): minimum number of
@@ -226,35 +227,38 @@ class Population():
       DIVERSITY_METRIC,
       DIVERSITY_THRESHOLD
     )
-    seed_random_generators(RANDOM_SEED)
+    # A seeded run samples its own initial population, so its result depends only
+    # on the arguments and not on what this object ran before.
+    initial_population = [] if RANDOM_SEED is not None else self._initial_population
 
-    self._initial_population, self._current_population, self._best_individual, \
-      self._selection_strength, current_iteration, scores, fitness_avg_list = \
-      run_canonical_algorithm(
-        self._initial_population,
-        self._sample_size,
-        self._sub_populations,
-        self._precision,
-        self._parsed_function,
-        self._variables_array,
-        self._objective_function,
-        MINIMIZE,
-        ITERATIONS,
-        SEED,
-        PRINT,
-        PARENT_SELECTION_METHOD,
-        CROSSOVER_METHOD,
-        MUTATION_METHOD,
-        self._crossover_rate,
-        self._mutation_rate,
-        EARLY_STOPPING,
-        EARLY_STOPPING_MIN_ITERATIONS,
-        EARLY_STOPPING_PATIENCE,
-        EARLY_STOPPING_TOLERANCE,
-        DIVERSITY_EARLY_STOPPING,
-        DIVERSITY_METRIC,
-        DIVERSITY_THRESHOLD
-      )
+    with seeded_random_generator(RANDOM_SEED):
+      self._initial_population, self._current_population, self._best_individual, \
+        self._selection_strength, current_iteration, scores, fitness_avg_list = \
+        run_canonical_algorithm(
+          initial_population,
+          self._sample_size,
+          self._sub_populations,
+          self._precision,
+          self._parsed_function,
+          self._variables_array,
+          self._objective_function,
+          MINIMIZE,
+          ITERATIONS,
+          SEED,
+          PRINT,
+          PARENT_SELECTION_METHOD,
+          CROSSOVER_METHOD,
+          MUTATION_METHOD,
+          self._crossover_rate,
+          self._mutation_rate,
+          EARLY_STOPPING,
+          EARLY_STOPPING_MIN_ITERATIONS,
+          EARLY_STOPPING_PATIENCE,
+          EARLY_STOPPING_TOLERANCE,
+          DIVERSITY_EARLY_STOPPING,
+          DIVERSITY_METRIC,
+          DIVERSITY_THRESHOLD
+        )
 
     solution, function = finalize_canonical_result(
       self._best_individual,
