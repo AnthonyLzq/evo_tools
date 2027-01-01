@@ -131,9 +131,32 @@ from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 be `1` or a number whose inverse is a multiple of 10, such as `0.1`, `0.05` or
 `0.01`.
 
-Values start at the lower bound. The upper bound is included when the size of the
-range is a multiple of `precision`. Do not use more decimals in the bounds than in
-`precision`: values are rounded, so they could fall just outside of the range.
+Values are always inside of the range. When the lower bound has more decimals than
+`precision`, `grid_start` sets where the values start:
+
+| `grid_start` | First value | Values of `(0.04, 1)` with precision `0.1` |
+| --- | --- | --- |
+| `'rounded'` (default) | First value of the range with as many decimals as `precision` | `0.1`, `0.2`, ..., `1.0` |
+| `'exact'` | The lower bound | `0.04`, `0.14`, ..., `0.94` |
+
+```python
+from math import pi
+
+population = Population(
+  ranges = [(-pi, pi)],
+  precision = 0.01,
+  crossover_rate = 0.8,
+  mutation_rate = 0.1,
+  variables = 'x',
+  function = x ** 2,
+  grid_start = 'exact'
+)
+```
+
+Use `'rounded'` if the solution may be a round number, such as `0` in this
+example: with `'exact'`, the closest value to it is about `-0.0016`. Use `'exact'`
+if the lower bound itself has to be a possible solution. The supported values are
+in `evo_tools.GRID_STARTS`.
 
 ### Undefined objectives
 

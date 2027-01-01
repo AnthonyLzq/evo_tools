@@ -1,6 +1,7 @@
 from sympy import exp, lambdify, sympify
 from typing import Dict, List, Tuple, Union
 
+from evo_tools.bin_gray import GRID_STARTS
 from evo_tools.canonical import finalize_canonical_result, \
   run_canonical_algorithm, \
   validate_canonical_methods, \
@@ -74,7 +75,8 @@ class Population():
     variables: str,
     function: exp,
     _print: bool = False,
-    sample_size: int = 80
+    sample_size: int = 80,
+    grid_start: str = GRID_STARTS[0]
   ) -> None:
     """
     Constructor to initialize a Population
@@ -102,6 +104,15 @@ class Population():
 
       _print (bool, optional):
         Whether or not the output should be printed. Defaults to False.
+
+      sample_size (int, optional):
+        Number of individuals of the population. Defaults to 80.
+
+      grid_start (str, optional):
+        Where the values of each variable start: 'rounded' for the first value
+        of the range with as many decimals as the precision, or 'exact' for its
+        lower bound. Values are always inside of the range. Defaults to
+        'rounded'.
 
     Raises:
       Exception: when there wasn't any range for the Population or the number of
@@ -135,7 +146,8 @@ class Population():
     self._sub_populations = build_sub_populations(
       ranges,
       self._precision,
-      self._sample_size
+      self._sample_size,
+      grid_start
     )
     validate_variable_count(self._variables_array, self._sub_populations)
 

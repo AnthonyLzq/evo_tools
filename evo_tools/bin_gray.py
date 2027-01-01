@@ -1,50 +1,94 @@
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from functools import lru_cache
-from math import isclose, log2
+from math import isclose, log2, ulp
 from typing import Dict, List, Optional, Tuple, Union
 
 from evo_tools.randomness import randint_inclusive, sample_without_replacement
 
-# These values are needed for every decoded number, but they only depend on the
-# range and the precision of each variable.
-_CACHE_SIZE = 1024
+GRID_STARTS = (
+  'rounded',
+  'exact'
+)
 
 def _to_decimal(number: Union[float, int]) -> Decimal:
   return Decimal(number) if isinstance(number, int) else Decimal(repr(float(number)))
 
-@lru_cache(maxsize = _CACHE_SIZE)
+def _rounding_error(bound: Union[float, int]) -> Decimal:
+  """
+  Function to get the error that a bound can have when it comes from a floating
+  point operation. For example, 0.1 + 0.2 is 0.30000000000000004. It is relative
+  to the bound, so that bounds such as 1e-9 are not taken as 0.
+  """
+  return Decimal(0) if isinstance(bound, int) else 4 * Decimal(ulp(float(bound)))
+
 def _steps_per_unit(precision: Union[float, int]) -> int:
   return round(1 / precision)
 
-@lru_cache(maxsize = _CACHE_SIZE)
 def _is_decimal_fraction(precision: Union[float, int]) -> bool:
   steps = _steps_per_unit(precision)
 
   return isclose(steps * precision, 1) and (steps == 1 or steps % 10 == 0)
 
-@lru_cache(maxsize = _CACHE_SIZE)
-def _decimal_places(precision: Union[float, int]) -> int:
-  exponent = _to_decimal(precision).normalize().as_tuple().exponent
+def _decimal_places(number: Decimal) -> int:
+  return max(-int(number.normalize().as_tuple().exponent), 0)
 
-  return max(-int(exponent), 0)
-
-@lru_cache(maxsize = _CACHE_SIZE)
-def _last_index(
+# Every decoded number needs its grid, but there is only one for each variable.
+@lru_cache(maxsize = 1024)
+def _build_grid(
   x0: Union[float, int],
   xf: Union[float, int],
-  precision: Union[float, int]
-) -> int:
+  precision: Union[float, int],
+  grid_start: str
+) -> Tuple[float, int, int, int]:
   """
-  Function to get the index of the last number of a range, starting from 0.
+  Function to get the numbers that represent a range. It uses decimals because
+  the floating point result can be just below the exact one, which drops the
+  upper bound. For example, 1.13 * 100 is 112.99999999999999.
 
-  It uses decimals because the floating point result can be just below the exact
-  one, which drops the upper bound. For example, 1.13 * 100 is
-  112.99999999999999. The tolerance does the same for bounds that already come
-  from a floating point operation.
+  Args:
+    x0 (Union[float, int]): lower bound.
+    xf (Union[float, int]): upper bound.
+    precision (Union[float, int]): distance between two consecutive numbers.
+    grid_start (str): one of GRID_STARTS.
+
+  Returns:
+    Tuple[float, int, int, int]: first number, steps per unit, decimal places of
+    the numbers and index of the last one, starting from 0.
   """
-  steps = (_to_decimal(xf) - _to_decimal(x0)) * _steps_per_unit(precision)
+  if grid_start not in GRID_STARTS:
+    raise ValueError('Grid start not allowed')
 
-  return int(steps + Decimal('1e-6'))
+  if x0 >= xf:
+    raise Exception(f'Bad range, {xf} must be greater than {x0}.')
+
+  if precision <= 0 or precision > 1:
+    raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
+
+  if not _is_decimal_fraction(precision):
+    raise Exception(f'Bad precision: {precision} should be a positive decimal fraction or 1.')
+
+  step = _to_decimal(precision)
+  first_number = _to_decimal(x0)
+  decimal_places = _decimal_places(step)
+
+  if grid_start == GRID_STARTS[0]:
+    unit = Decimal(1).scaleb(-decimal_places)
+    units = (first_number - _rounding_error(x0)) / unit
+    first_number = units.to_integral_value(rounding = ROUND_CEILING) * unit
+  else:
+    decimal_places = max(decimal_places, _decimal_places(first_number))
+
+  steps_per_unit = _steps_per_unit(precision)
+  last_bound = _to_decimal(xf) + _rounding_error(xf)
+  steps = (last_bound - first_number) * steps_per_unit
+
+  if steps < 0:
+    raise ValueError(
+      f'There are no rounded numbers between {x0} and {xf} with precision: '
+      f"{precision}. Use a smaller precision or grid_start = 'exact'"
+    )
+
+  return float(first_number), steps_per_unit, decimal_places, int(steps)
 
 def binary_to_int(b: str) -> int:
   """
@@ -150,12 +194,14 @@ def number_of_bits_for_a_range(
 
   bits = int(round((log2((xf - x0) * _steps_per_unit(precision)) + 0.9)))
 
-  return bits
+  # A range smaller than the precision has only one number.
+  return max(bits, 1)
 
 def range_of_numbers_binary_and_gray(
   rng: Tuple[Union[float, int], Union[float, int]],
   precision: Union[float, int],
-  population_sample: Optional[int] = None
+  population_sample: Optional[int] = None,
+  grid_start: str = GRID_STARTS[0]
 ) -> Tuple[List[str], int]:
   """
   Function to create a list of str which contains the three representation of
@@ -170,6 +216,11 @@ def range_of_numbers_binary_and_gray(
     precision (Union[float, int]):
       Decimal fraction in case of floats, 1 if only integers are need it.
 
+    grid_start (str):
+      Where the numbers of the range start: 'rounded' for the first number of the
+      range with as many decimals as the precision, or 'exact' for its lower
+      bound. Defaults to 'rounded'.
+
   Raises:
     Exception: when the given precision is neither 1 nor a decimal fraction.
 
@@ -182,21 +233,15 @@ def range_of_numbers_binary_and_gray(
       the given float or integer numbers in binary.
   """
   x0, xf = rng
-
-  if x0 >= xf:
-    raise Exception(f'Bad range, {xf} must be greater than {x0}.')
-
-  if precision <= 0 or precision > 1:
-    raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
-
-  if not _is_decimal_fraction(precision):
-    raise Exception(f'Bad precision: {precision} should be a positive decimal fraction or 1.')
-
-  p10 = _steps_per_unit(precision)
-  n_decimal_digits = _decimal_places(precision)
+  first_number, p10, n_decimal_digits, last_index = _build_grid(
+    x0,
+    xf,
+    precision,
+    grid_start
+  )
   bits = number_of_bits_for_a_range(rng, precision, False)
   numbers: List[str] = []
-  total_numbers = _last_index(x0, xf, precision) + 1
+  total_numbers = last_index + 1
   if population_sample is None:
     aux = list(range(total_numbers))
   else:
@@ -211,7 +256,7 @@ def range_of_numbers_binary_and_gray(
       ]
 
   for i in aux:
-    index = round(i / p10 + x0, n_decimal_digits)
+    index = round(i / p10 + first_number, n_decimal_digits)
     numbers.append(
       f"{format(index, f'.{n_decimal_digits}f') if index != 0 else str(index * index) + str(0) * (n_decimal_digits - 1)};{format_to_n_bits(int_to_binary(i), bits)};{format_to_n_bits(int_to_gray(i), bits)}"
     )
@@ -222,7 +267,8 @@ def binary_to_float(
   b: str,
   numbers: Dict[str, str],
   rng: Tuple[Union[float, int], Union[float, int]],
-  precision: float
+  precision: float,
+  grid_start: str = GRID_STARTS[0]
 ) -> str:
   """
   Function to change a binary to a float in a given range with a given precision.
@@ -237,6 +283,11 @@ def binary_to_float(
     precision (float):
       Decimal fraction in case of floats, 1 if only integers are need it.
 
+    grid_start (str):
+      Where the numbers of the range start: 'rounded' for the first number of the
+      range with as many decimals as the precision, or 'exact' for its lower
+      bound. Defaults to 'rounded'.
+
   Raises:
     Exception: when the binary does not belong to the given range.
 
@@ -248,27 +299,20 @@ def binary_to_float(
     return get_float_from_custom_representation(numbers[b])
 
   x0, xf = rng
-
-  if x0 >= xf:
-    raise Exception(f'Bad range, {xf} must be greater than {x0}.')
-
-  if precision <= 0 or precision > 1:
-    raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
-
-  if not _is_decimal_fraction(precision):
-    raise Exception(f'Bad precision: {precision} should be a positive decimal fraction or 1.')
-
-  p10 = _steps_per_unit(precision)
-  n_decimal_digits = _decimal_places(precision)
-  max_index = _last_index(x0, xf, precision)
+  first_number, p10, n_decimal_digits, last_index = _build_grid(
+    x0,
+    xf,
+    precision,
+    grid_start
+  )
   integer_value = binary_to_int(b)
 
-  if integer_value < 0 or integer_value > max_index:
+  if integer_value < 0 or integer_value > last_index:
     raise Exception(
       f'Bad input: {b} is not in the discrete range: {rng} with precision: {precision}'
     )
 
-  value = round(x0 + integer_value / p10, n_decimal_digits)
+  value = round(first_number + integer_value / p10, n_decimal_digits)
 
   return f"{format(value, f'.{n_decimal_digits}f') if value != 0 else str(value * value) + str(0) * (n_decimal_digits - 1)}"
 

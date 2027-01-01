@@ -1,6 +1,6 @@
 import pytest
 from evo_tools import bin_gray
-from math import log, log2
+from math import log, log2, pi
 from typing import List, Tuple, Union
 from unittest.mock import patch
 
@@ -314,3 +314,77 @@ def test_precision_that_does_not_divide_a_power_of_ten_is_rejected(
 
   with pytest.raises(Exception, match = 'Bad precision'):
     bin_gray.binary_to_float('0', {}, (0, 1), precision)
+
+@pytest.mark.parametrize(
+  'rng, precision, grid_start, expected_first, expected_last, expected_len',
+  [
+    ((0.04, 1), 0.1, 'rounded', '0.1', '1.0', 10),
+    ((0.04, 1), 0.1, 'exact', '0.04', '0.94', 10),
+    ((-0.06, 1), 0.1, 'rounded', '0.0', '1.0', 11),
+    ((-0.06, 1), 0.1, 'exact', '-0.06', '0.94', 11),
+    ((-pi, pi), 0.01, 'rounded', '-3.14', '3.14', 629),
+    ((-pi, pi), 0.01, 'exact', '-3.141592653589793', '3.138407346410207', 629),
+    ((1e-9, 1), 0.1, 'rounded', '0.1', '1.0', 10),
+    ((0, 1 - 1e-9), 0.1, 'rounded', '0.0', '0.9', 10),
+    ((0.1 + 0.2, 1), 0.1, 'rounded', '0.3', '1.0', 8),
+    ((0, 1 - 0.9), 0.01, 'rounded', '0.00', '0.10', 11),
+    ((2, 5), 1, 'rounded', '2', '5', 4),
+    ((2, 5), 1, 'exact', '2', '5', 4),
+    ((0.04, 0.11), 0.1, 'rounded', '0.1', '0.1', 1),
+    ((0.04, 0.11), 0.1, 'exact', '0.04', '0.04', 1)
+  ]
+)
+def test_grid_start_keeps_every_number_inside_of_the_range(
+  rng: Tuple[Union[float, int], Union[float, int]],
+  precision: Union[float, int],
+  grid_start: str,
+  expected_first: str,
+  expected_last: str,
+  expected_len: int
+) -> None:
+  numbers, bits = bin_gray.range_of_numbers_binary_and_gray(
+    rng,
+    precision,
+    grid_start = grid_start
+  )
+  parsed_numbers = [number.split(';') for number in numbers]
+  x0, xf = rng
+
+  assert parsed_numbers[0][0] == expected_first
+  assert parsed_numbers[-1][0] == expected_last
+  assert len(numbers) == expected_len
+  # Bounds such as 0.1 + 0.2 have a small floating point error.
+  assert all(
+    x0 - 1e-15 <= float(number) <= xf + 1e-15
+    for number, _, _ in parsed_numbers
+  )
+  assert all(len(binary) == bits for _, binary, _ in parsed_numbers)
+  assert all(
+    bin_gray.binary_to_float(
+      binary,
+      {},
+      rng,
+      precision,
+      grid_start = grid_start
+    ) == number
+    for number, binary, _ in parsed_numbers
+  )
+
+def test_grid_start_is_rounded_by_default() -> None:
+  assert bin_gray.range_of_numbers_binary_and_gray(
+    (0.04, 1),
+    0.1
+  ) == bin_gray.range_of_numbers_binary_and_gray(
+    (0.04, 1),
+    0.1,
+    grid_start = 'rounded'
+  )
+  assert bin_gray.binary_to_float('0', {}, (0.04, 1), 0.1) == '0.1'
+
+def test_range_without_rounded_numbers_is_rejected() -> None:
+  with pytest.raises(ValueError, match = "grid_start = 'exact'"):
+    bin_gray.range_of_numbers_binary_and_gray((0.04, 0.06), 0.1)
+
+def test_unknown_grid_start_is_rejected() -> None:
+  with pytest.raises(ValueError, match = 'Grid start not allowed'):
+    bin_gray.range_of_numbers_binary_and_gray((0, 1), 0.1, grid_start = 'other')

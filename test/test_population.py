@@ -547,6 +547,48 @@ def test_canonical_algorithm_keeps_gray_code_consistent_with_binary(
       for binary in binaries
     )
 
+@pytest.mark.parametrize(
+  'options, expected_minimum, expected_maximum',
+  [
+    ({}, 0.1, 1.0),
+    ({'grid_start': 'rounded'}, 0.1, 1.0),
+    ({'grid_start': 'exact'}, 0.04, 0.94)
+  ],
+  ids = ['default', 'rounded', 'exact']
+)
+def test_canonical_algorithm_uses_the_configured_grid_start(
+  options,
+  expected_minimum,
+  expected_maximum
+) -> None:
+  for minimize, expected_value in (
+    (True, expected_minimum),
+    (False, expected_maximum)
+  ):
+    # Most of the numbers are not in the initial population of 3 individuals, so
+    # they have to be decoded.
+    population = Population(
+      [(0.04, 1)],
+      0.1,
+      1,
+      0.5,
+      'x',
+      sympify('x'),
+      sample_size = 3,
+      **options
+    )
+    _, solution, result, _ = population.canonical_algorithm(
+      MINIMIZE = minimize,
+      RANDOM_SEED = 1
+    )
+
+    assert solution == {'x': expected_value}
+    assert float(result) == expected_value
+
+def test_population_rejects_unknown_grid_start() -> None:
+  with pytest.raises(ValueError, match = 'Grid start not allowed'):
+    Population([(0, 1)], 0.1, 1, 0.5, 'x', sympify('x'), grid_start = 'other')
+
 def test_canonical_algorithm_solves_reference_knapsack_case() -> None:
   weights = [10, 20, 30, 5, 15, 25, 7, 12, 18, 3]
   values = [60, 100, 120, 30, 80, 90, 40, 70, 85, 20]

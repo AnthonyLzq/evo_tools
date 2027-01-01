@@ -2,7 +2,7 @@ from json import loads
 from math import nan
 from typing import Dict, List, Sequence, Tuple, Union
 
-from evo_tools.bin_gray import get_binary_from_custom_representation
+from evo_tools.bin_gray import GRID_STARTS, get_binary_from_custom_representation
 from evo_tools.helpers import evaluate_function
 
 class Individual():
@@ -125,16 +125,21 @@ class SubPopulation():
 
   bits: int
     Number of bits used for represent the float value.
+
+  grid_start: str
+    Where the numbers of the range start, one of GRID_STARTS.
   """
   def __init__(
     self,
     rng: Tuple[Union[float, int], Union[float, int]],
     numbers: List[str],
     bits: int,
+    grid_start: str = GRID_STARTS[0]
   ) -> None:
     self.rng = rng
     self.numbers = numbers
     self.bits = bits
+    self.grid_start = grid_start
     self.numbers_dict: Dict[str, str] = {}
 
     for n in self.numbers:

@@ -20,7 +20,8 @@ def decode_binary_segments(
       binary,
       sub_populations[i].numbers_dict,
       sub_populations[i].rng,
-      precision
+      precision,
+      sub_populations[i].grid_start
     )
     decoded_strings.append(decoded_string)
     decoded_numbers.append(float(decoded_string))
