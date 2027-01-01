@@ -125,6 +125,16 @@ It also exposes the supported crossover and mutation methods:
 from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 ```
 
+### Ranges and precision
+
+`precision` is the distance between two consecutive values of a variable. It must
+be `1` or a number whose inverse is a multiple of 10, such as `0.1`, `0.05` or
+`0.01`.
+
+Values start at the lower bound. The upper bound is included when the size of the
+range is a multiple of `precision`. Do not use more decimals in the bounds than in
+`precision`: values are rounded, so they could fall just outside of the range.
+
 ### Reproducible runs
 
 Pass `RANDOM_SEED` to get the same result every time you use the same arguments,

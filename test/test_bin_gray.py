@@ -1,7 +1,7 @@
 import pytest
 from evo_tools import bin_gray
 from math import log, log2
-from typing import Tuple, Union
+from typing import List, Tuple, Union
 from unittest.mock import patch
 
 @pytest.mark.parametrize(
@@ -247,3 +247,70 @@ def test_binary_to_float_without_lookup_table(
   expected: str
 ) -> None:
   assert bin_gray.binary_to_float(binary, {}, rng, precision) == expected
+
+@pytest.mark.parametrize(
+  'rng, precision, expected_len, expected_last',
+  [
+    ((0, 0.57), 0.01, 58, '0.57'),
+    ((0, 1.13), 0.01, 114, '1.13'),
+    ((-1.1, 3.25), 0.01, 436, '3.25'),
+    ((0, 1.139), 0.01, 114, '1.13')
+  ]
+)
+def test_upper_bound_is_reachable(
+  rng: Tuple[Union[float, int], Union[float, int]],
+  precision: Union[float, int],
+  expected_len: int,
+  expected_last: str
+) -> None:
+  numbers, bits = bin_gray.range_of_numbers_binary_and_gray(rng, precision)
+  last_number, last_binary, _ = numbers[-1].split(';')
+  next_binary = bin_gray.format_to_n_bits(bin_gray.int_to_binary(expected_len), bits)
+
+  assert len(numbers) == expected_len
+  assert last_number == expected_last
+  assert bin_gray.binary_to_float(last_binary, {}, rng, precision) == expected_last
+
+  with pytest.raises(Exception, match = 'is not in the discrete range'):
+    bin_gray.binary_to_float(next_binary, {}, rng, precision)
+
+@pytest.mark.parametrize(
+  'precision, expected_first_numbers, expected_len',
+  [
+    (0.05, ['0.00', '0.05', '0.10', '0.15'], 21),
+    (0.02, ['0.00', '0.02', '0.04', '0.06'], 51),
+    (0.025, ['0.000', '0.025', '0.050', '0.075'], 41),
+    (0.005, ['0.000', '0.005', '0.010', '0.015'], 201),
+    (0.00001, ['0.00000', '0.00001', '0.00002', '0.00003'], 100001)
+  ]
+)
+def test_precision_that_divides_a_power_of_ten(
+  precision: float,
+  expected_first_numbers: List[str],
+  expected_len: int
+) -> None:
+  numbers, bits = bin_gray.range_of_numbers_binary_and_gray((0, 1), precision)
+  parsed_numbers = [number.split(';') for number in numbers]
+
+  assert [number for number, _, _ in parsed_numbers[:4]] == expected_first_numbers
+  assert float(parsed_numbers[-1][0]) == 1
+  assert len(numbers) == expected_len
+  assert bits == bin_gray.number_of_bits_for_a_range((0, 1), precision)
+  assert all(len(binary) == len(gray) == bits for _, binary, gray in parsed_numbers)
+  assert all(
+    bin_gray.binary_to_float(binary, {}, (0, 1), precision) == number
+    for number, binary, _ in parsed_numbers[:50]
+  )
+
+@pytest.mark.parametrize('precision', [0.7, 0.0333])
+def test_precision_that_does_not_divide_a_power_of_ten_is_rejected(
+  precision: float
+) -> None:
+  with pytest.raises(Exception, match = 'Bad precision'):
+    bin_gray.number_of_bits_for_a_range((0, 1), precision)
+
+  with pytest.raises(Exception, match = 'Bad precision'):
+    bin_gray.range_of_numbers_binary_and_gray((0, 1), precision)
+
+  with pytest.raises(Exception, match = 'Bad precision'):
+    bin_gray.binary_to_float('0', {}, (0, 1), precision)

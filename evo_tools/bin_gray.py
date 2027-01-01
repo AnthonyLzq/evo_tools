@@ -1,7 +1,50 @@
-from math import log, log2
+from decimal import Decimal
+from functools import lru_cache
+from math import isclose, log2
 from typing import Dict, List, Optional, Tuple, Union
 
 from evo_tools.randomness import randint_inclusive, sample_without_replacement
+
+# These values are needed for every decoded number, but they only depend on the
+# range and the precision of each variable.
+_CACHE_SIZE = 1024
+
+def _to_decimal(number: Union[float, int]) -> Decimal:
+  return Decimal(number) if isinstance(number, int) else Decimal(repr(float(number)))
+
+@lru_cache(maxsize = _CACHE_SIZE)
+def _steps_per_unit(precision: Union[float, int]) -> int:
+  return round(1 / precision)
+
+@lru_cache(maxsize = _CACHE_SIZE)
+def _is_decimal_fraction(precision: Union[float, int]) -> bool:
+  steps = _steps_per_unit(precision)
+
+  return isclose(steps * precision, 1) and (steps == 1 or steps % 10 == 0)
+
+@lru_cache(maxsize = _CACHE_SIZE)
+def _decimal_places(precision: Union[float, int]) -> int:
+  exponent = _to_decimal(precision).normalize().as_tuple().exponent
+
+  return max(-int(exponent), 0)
+
+@lru_cache(maxsize = _CACHE_SIZE)
+def _last_index(
+  x0: Union[float, int],
+  xf: Union[float, int],
+  precision: Union[float, int]
+) -> int:
+  """
+  Function to get the index of the last number of a range, starting from 0.
+
+  It uses decimals because the floating point result can be just below the exact
+  one, which drops the upper bound. For example, 1.13 * 100 is
+  112.99999999999999. The tolerance does the same for bounds that already come
+  from a floating point operation.
+  """
+  steps = (_to_decimal(xf) - _to_decimal(x0)) * _steps_per_unit(precision)
+
+  return int(steps + Decimal('1e-6'))
 
 def binary_to_int(b: str) -> int:
   """
@@ -94,7 +137,6 @@ def number_of_bits_for_a_range(
   validate = True
 ):
   x0, xf = rng
-  p10 = 0
 
   if validate:
     if x0 >= xf:
@@ -103,15 +145,10 @@ def number_of_bits_for_a_range(
     if precision <= 0 or precision > 1:
       raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
 
-    p10 = pow(precision, -1) if precision != 1 else 1
-
-    if p10 != 1 and p10 % 10 != 0:
+    if not _is_decimal_fraction(precision):
       raise Exception(f'Bad precision: {precision} must be a positive decimal fraction or 1.')
-  else:
-    p10 = pow(precision, -1) if precision != 1 else 1
 
-  n_decimal_digits = int(round(log(p10, 10)))
-  bits = int(round((log2((xf - x0) * pow(10, n_decimal_digits)) + 0.9)))
+  bits = int(round((log2((xf - x0) * _steps_per_unit(precision)) + 0.9)))
 
   return bits
 
@@ -152,15 +189,14 @@ def range_of_numbers_binary_and_gray(
   if precision <= 0 or precision > 1:
     raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
 
-  p10 = 1 if precision == 1 else round(pow(precision, -1))
-
-  if p10 != 1 and p10 % 10 != 0:
+  if not _is_decimal_fraction(precision):
     raise Exception(f'Bad precision: {precision} should be a positive decimal fraction or 1.')
 
-  n_decimal_digits = int(round(log(p10, 10)))
+  p10 = _steps_per_unit(precision)
+  n_decimal_digits = _decimal_places(precision)
   bits = number_of_bits_for_a_range(rng, precision, False)
   numbers: List[str] = []
-  total_numbers = int(abs(xf - x0) * p10) + 1
+  total_numbers = _last_index(x0, xf, precision) + 1
   if population_sample is None:
     aux = list(range(total_numbers))
   else:
@@ -219,13 +255,12 @@ def binary_to_float(
   if precision <= 0 or precision > 1:
     raise Exception('Precision can be only a positive decimal fraction between <0, 1].')
 
-  p10 = 1 if precision == 1 else round(pow(precision, -1))
-
-  if p10 != 1 and p10 % 10 != 0:
+  if not _is_decimal_fraction(precision):
     raise Exception(f'Bad precision: {precision} should be a positive decimal fraction or 1.')
 
-  n_decimal_digits = int(round(log(p10, 10)))
-  max_index = int(abs(xf - x0) * p10)
+  p10 = _steps_per_unit(precision)
+  n_decimal_digits = _decimal_places(precision)
+  max_index = _last_index(x0, xf, precision)
   integer_value = binary_to_int(b)
 
   if integer_value < 0 or integer_value > max_index:
