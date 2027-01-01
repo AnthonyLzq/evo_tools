@@ -17,6 +17,37 @@ If you want to use this package as a library, install it with pip:
 pip install evo-tools
 ```
 
+Then describe the problem with a [SymPy](https://www.sympy.org) expression and
+run the algorithm:
+
+```python
+from evo_tools import Population
+from sympy import symbols
+
+x, y = symbols('x y')
+population = Population(
+  ranges = [(-5, 5), (-5, 5)],
+  precision = 0.01,
+  crossover_rate = 0.8,
+  mutation_rate = 0.1,
+  variables = 'x y',
+  function = (x - 1) ** 2 + (y + 2) ** 2
+)
+scores, solution, result, fitness_avg = population.canonical_algorithm(
+  MINIMIZE = True,
+  RANDOM_SEED = 42
+)
+
+print(solution, result)
+```
+
+- `solution`: value of each variable for the best individual of the whole run.
+- `result`: the objective evaluated at `solution`.
+- `scores`: score of the best individual of each generation after the first one.
+  Scores are relative to their own generation, so do not compare them with each
+  other.
+- `fitness_avg`: average objective value of each generation.
+
 ### Local development
 
 Create a virtual environment:
@@ -93,3 +124,21 @@ It also exposes the supported crossover and mutation methods:
 ```python
 from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 ```
+
+### Early stopping
+
+By default, a run can end before `ITERATIONS` when the best objective value stops
+improving. Set `EARLY_STOPPING = False` to always run every iteration.
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `EARLY_STOPPING` | `True` | Turns early stopping on or off. |
+| `EARLY_STOPPING_MIN_ITERATIONS` | `10` | Iterations to run before stopping is allowed. |
+| `EARLY_STOPPING_PATIENCE` | `10` | Iterations in a row without improvement needed to stop. |
+| `EARLY_STOPPING_TOLERANCE` | `1e-6` | Smallest change that counts as an improvement. |
+| `DIVERSITY_EARLY_STOPPING` | `False` | Also requires low diversity to stop. Needs `EARLY_STOPPING`. |
+| `DIVERSITY_METRIC` | `'genotype_unique_ratio'` | Unique individuals divided by population size. It is the only metric. |
+| `DIVERSITY_THRESHOLD` | `0.05` | Highest diversity, from `0` to `1`, that allows stopping. |
+
+If your objective has very small values, lower `EARLY_STOPPING_TOLERANCE`.
+Otherwise, real improvements may be ignored.
