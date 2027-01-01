@@ -1,7 +1,7 @@
 from time import time
 from typing import Dict, List, Tuple, Union
 
-from sympy import exp
+from sympy import Float, Sum, exp
 
 from evo_tools.crossover import validate_crossover_method
 from evo_tools.generation import initialize_canonical_state, run_canonical_iteration
@@ -147,6 +147,10 @@ def finalize_canonical_result(
     parsed_function,
     variables_array
   )
+
+  if function.has(Sum):
+    # SymPy does not calculate a sum when its variables are replaced.
+    function = Float(best_individual.get_fitness())
 
   if should_print:
     print_final_summary(

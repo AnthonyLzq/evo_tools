@@ -1,17 +1,24 @@
 from time import time
-from sympy import sympify, exp
+from unicodedata import normalize
+from sympy import Symbol, sympify, exp
 from typing import Tuple, List, Dict
 
+from evo_tools.objective import validate_variable_names
 from evo_tools.population import Population
 
 def generate_variables_and_equation() -> Tuple[str, str]:
   while True:
     variables = input('Welcome, please ingress your variables space separated (x y z ...): ')
+    # Python normalizes the names that it reads, so sympify would not find them.
+    variables = normalize('NFKC', variables)
     coefficients = input('- Please, ingress your coefficients space separated: ')
     exponents = input('- Please, ingress the exponent space separated for each variable: ')
     expected_result: float = float(input('- Please, ingress your expected result: '))
 
     variables_list = variables.split()
+    # sympify executes text. The names are validated here, and the rest of the
+    # equation only has numbers, which float checks below.
+    validate_variable_names(variables_list)
     coefficients_list = coefficients.split()
     exponents_list = exponents.split()
 
@@ -118,7 +125,10 @@ def canonical_algorithm(
     crossover_rate,
     mutation_rate,
     variables = variables,
-    function = sympify(equation),
+    function = sympify(
+      equation,
+      locals = {name: Symbol(name) for name in variables.split()}
+    ),
     _print = False,
     sample_size = sample_size
   )

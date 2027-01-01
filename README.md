@@ -125,6 +125,23 @@ It also exposes the supported crossover and mutation methods:
 from evo_tools import CROSSOVER_METHODS, MUTATION_METHODS
 ```
 
+### Objective function
+
+`function` must be a SymPy expression that only uses mathematical operations and
+functions, or a number. Its symbols must be in `variables`, whose names must be
+valid Python names, such as `x` or `x_1`.
+
+Anything else raises a `ValueError` when the `Population` is created. For example,
+text, dicts, Python functions, and undefined functions such as `Function('f')(x)`.
+SymPy converts the expression to Python code to evaluate it. That code is checked
+before it runs, and it can only have operations, your variables and functions of the
+`math` module.
+
+> [!WARNING]
+> Never pass text that you do not trust to SymPy, such as the input of a web form.
+> `sympify` and `parse_expr` execute it, and so do calls such as `sin(text)` or
+> `expression.subs(x, text)`. This happens before `Population` can check anything.
+
 ### Ranges and precision
 
 `precision` is the distance between two consecutive values of a variable. It must
@@ -208,7 +225,8 @@ Otherwise, real improvements may be ignored.
 Version 3.0.0 has these incompatible changes:
 
 - **Objective function:** it must be a SymPy expression. Strings raise a
-  `ValueError`; convert the ones you trust with `sympy.sympify`.
+  `ValueError`. You can convert the ones you wrote yourself with `sympy.sympify`,
+  but never text that you do not trust. See [Objective function](#objective-function).
 - **Solution values:** `solution` has `float` values instead of `str`.
 - **Random seed:** `random.seed` and `numpy.random.seed` no longer affect the
   algorithm. Use `RANDOM_SEED`.
