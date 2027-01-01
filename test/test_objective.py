@@ -151,6 +151,27 @@ def test_population_accepts_mathematical_functions(function, expected) -> None:
   assert float(result) == pytest.approx(expected(solution['x']))
   assert float(result) == pytest.approx(min(expected(n) for n in range(1, 6)))
 
+@pytest.mark.parametrize('should_print', [False, True])
+@pytest.mark.parametrize('last_term', [3, 200])
+def test_canonical_algorithm_returns_the_value_of_a_sum(
+  last_term,
+  should_print,
+  capsys
+) -> None:
+  function = x + Sum(sin(x * i), (i, 1, last_term))
+  _, solution, result, _ = build_population(function).canonical_algorithm(
+    PRINT = should_print,
+    RANDOM_SEED = 1
+  )
+  expected = solution['x'] + sum(
+    math.sin(solution['x'] * term)
+    for term in range(1, last_term + 1)
+  )
+
+  assert result.is_Number
+  assert float(result) == pytest.approx(expected)
+  assert 'Sum(' not in capsys.readouterr().out
+
 def answer_example(monkeypatch, *answers) -> None:
   remaining_answers = iter(answers)
   monkeypatch.setattr(builtins, 'input', lambda _: next(remaining_answers))
