@@ -40,14 +40,10 @@ Issues = "https://github.com/AnthonyLzq/evo_tools/issues"
 [project.optional-dependencies]
 test = [
   "pytest",
-  "pytest-mock",
-  "scipy",
 ]
 dev = [
   "build",
   "pytest",
-  "pytest-mock",
-  "scipy",
 ]
 
 [tool.setuptools.packages.find]

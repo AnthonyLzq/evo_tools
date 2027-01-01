@@ -1,7 +1,6 @@
 import pytest
 from evo_tools import bin_gray
 from math import log, log2
-from scipy.spatial.distance import hamming
 from typing import Tuple, Union
 from unittest.mock import patch
 
@@ -79,7 +78,8 @@ def test_format_to_n_bits(
   ]
 )
 def test_mutate_binary_or_gray(binary: str, result: str, distance: int) -> None:
-  assert hamming(list(binary), list(result)) * len(result) == distance
+  assert len(result) == len(binary)
+  assert sum(a != b for a, b in zip(binary, result)) == distance
 
 def test_mutate_binary_or_gray_changes_two_unique_bits() -> None:
   with patch(
