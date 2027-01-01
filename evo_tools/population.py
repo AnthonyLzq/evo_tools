@@ -8,6 +8,9 @@ from evo_tools.canonical import finalize_canonical_result, \
   validate_early_stopping_parameters
 from evo_tools.domain import build_sub_populations, validate_variable_count
 from evo_tools.models import Individual, SubPopulation
+from evo_tools.objective import validate_expression, \
+  validate_objective_type, \
+  validate_variable_names
 from evo_tools.randomness import seeded_random_generator
 
 # ParentSelectionMethods = Literal['fitness_proportionate', 'roulette', 'tournament']
@@ -97,10 +100,12 @@ class Population():
         A decimal value that indicates the probability of children mutation.
 
       variables (str):
-        String with the variables separated by blanks. For example 'x y z'.
+        String with the variables separated by blanks. For example 'x y z'. Each
+        one must be a valid Python name.
 
       function (exp):
-        An expression created with sympy with the given variables.
+        An expression created with sympy with the given variables, or a number.
+        It can only have mathematical operations and functions.
 
       _print (bool, optional):
         Whether or not the output should be printed. Defaults to False.
@@ -117,6 +122,9 @@ class Population():
     Raises:
       Exception: when there wasn't any range for the Population or the number of
       variables doesn't match the number of ranges.
+
+      ValueError: when the name of a variable is not valid, or the function is not
+      a mathematical expression of the given variables.
     """
     if len(ranges) == 0:
       raise Exception('At least one range is required')
@@ -127,15 +135,9 @@ class Population():
     self._mutation_rate = mutation_rate
     self._variables_array = variables.split()
 
-    if isinstance(function, str):
-      raise ValueError('Function must be a SymPy expression, not a string')
+    validate_objective_type(function)
 
     self._parsed_function = sympify(function, strict = True)
-    self._objective_function = lambdify(
-      self._variables_array,
-      self._parsed_function,
-      modules = 'math'
-    )
     self._print = _print
     self._current_population: List[Individual] = []
     self._initial_population: List[Individual] = []
@@ -150,6 +152,16 @@ class Population():
       grid_start
     )
     validate_variable_count(self._variables_array, self._sub_populations)
+    validate_variable_names(self._variables_array)
+    validate_expression(self._parsed_function, self._variables_array)
+
+    # lambdify creates source code with the names and the expression, and executes
+    # it. Both must be validated before this call.
+    self._objective_function = lambdify(
+      self._variables_array,
+      self._parsed_function,
+      modules = 'math'
+    )
 
   def canonical_algorithm(
     self,

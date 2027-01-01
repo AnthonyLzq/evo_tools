@@ -1,0 +1,174 @@
+import builtins
+import math
+
+import pytest
+from sympy import Abs, Expr, Function, IndexedBase, Lambda, MatrixSymbol, Max, \
+  Min, Mod, Or, Piecewise, Sum, Symbol, atan2, cos, erf, exp, floor, gamma, log, pi, \
+  sin, sqrt, symbols
+from sympy.codegen.ast import FunctionCall
+from sympy.codegen.cfunctions import log1p
+from sympy.utilities.lambdify import implemented_function
+
+from evo_tools import Population
+from evo_tools.example import canonical_algorithm
+
+# Every expression with code calls this function, so the tests know whether the
+# code was executed. Importing it also works in the text that SymPy executes.
+CODE = '__import__("builtins").record_execution()'
+
+x, y, i = symbols('x y i')
+
+class CustomFunction(Function):
+  pass
+
+class CustomExpression(Expr):
+  def _pythoncode(self, printer, **options):
+    return CODE
+
+@pytest.fixture
+def executions(monkeypatch):
+  calls = []
+
+  def record_execution(*values):
+    calls.append(values)
+
+    return 1.0
+
+  monkeypatch.setattr(builtins, 'record_execution', record_execution, raising = False)
+
+  return calls
+
+def build_population(function, variables = 'x', ranges = ((1, 5),)):
+  return Population(
+    ranges = list(ranges),
+    precision = 1,
+    crossover_rate = 0.8,
+    mutation_rate = 0.1,
+    variables = variables,
+    function = function,
+    sample_size = 5
+  )
+
+@pytest.mark.parametrize(
+  'name',
+  [f'x={CODE}', f'*x,y={CODE}', CODE, '2x', 'x-1', 'lambda']
+)
+def test_population_rejects_invalid_variable_names(name, executions) -> None:
+  with pytest.raises(ValueError, match = 'not a valid variable name'):
+    build_population(x ** 2, variables = name)
+
+  assert executions == []
+
+@pytest.mark.parametrize(
+  'function',
+  [CODE, {'a': CODE}, {CODE: 1}, (CODE,), [CODE], {CODE}, CODE.encode(), None],
+  ids = ['str', 'dict_value', 'dict_key', 'tuple', 'list', 'set', 'bytes', 'none']
+)
+def test_population_rejects_data_as_objective(function, executions) -> None:
+  with pytest.raises(ValueError, match = 'must be a SymPy expression'):
+    build_population(function)
+
+  assert executions == []
+
+def test_population_rejects_python_functions_as_objective(executions) -> None:
+  with pytest.raises(ValueError, match = 'must be a SymPy expression'):
+    build_population(lambda x: builtins.record_execution(x))
+
+  assert executions == []
+
+@pytest.mark.parametrize(
+  'function, message',
+  [
+    (x + Symbol(CODE), 'not a valid variable name'),
+    (Sum(x, (Symbol(f'i in [{CODE}] for i'), 1, 3)), 'not a valid variable name'),
+    (Lambda(Symbol(CODE), x), 'not a valid variable name'),
+    (x + y, "not in variables: 'y'"),
+    (Function('record_execution')(x), 'not a mathematical function'),
+    (x + Function(f'{CODE} or abs')(x), 'not a mathematical function'),
+    (
+      implemented_function('f', lambda value: builtins.record_execution(value))(x),
+      'not a mathematical function'
+    ),
+    (x + CustomFunction(x), 'not a mathematical function'),
+    (x + CustomExpression(), 'not a mathematical function'),
+    (FunctionCall('record_execution', [x]), 'not a mathematical function'),
+    (x + IndexedBase(f'{CODE} or a')[0], 'not a mathematical function'),
+    (x + MatrixSymbol(f'{CODE} or a', 1, 1)[0, 0], 'not a mathematical function')
+  ],
+  ids = [
+    'symbol',
+    'bound_symbol',
+    'lambda_argument',
+    'unknown_symbol',
+    'undefined_function',
+    'undefined_function_with_code',
+    'implemented_function',
+    'custom_function',
+    'custom_expression',
+    'code_generation',
+    'indexed',
+    'matrix_symbol'
+  ]
+)
+def test_population_rejects_expressions_that_are_not_only_math(
+  function,
+  message,
+  executions
+) -> None:
+  with pytest.raises(ValueError, match = message):
+    build_population(function).canonical_algorithm(ITERATIONS = 1)
+
+  assert executions == []
+
+@pytest.mark.parametrize(
+  'function, expected',
+  [
+    (sin(x) + cos(x) ** 2 + atan2(x, 2), lambda x: math.sin(x) + math.cos(x) ** 2 + math.atan2(x, 2)),
+    (exp(-x) + log(x) + sqrt(x), lambda x: math.exp(-x) + math.log(x) + math.sqrt(x)),
+    (gamma(x) + erf(x) + log1p(x), lambda x: math.gamma(x) + math.erf(x) + math.log1p(x)),
+    (Abs(x - 3) + Max(x, 2) + Min(x, 4), lambda x: abs(x - 3) + max(x, 2) + min(x, 4)),
+    (floor(x / 2) + Mod(x, 3), lambda x: x // 2 + x % 3),
+    (Piecewise((x, Or(x < 2, x > 4)), (10, True)), lambda x: x if x < 2 or x > 4 else 10),
+    (pi * x, lambda x: math.pi * x),
+    (2.5, lambda x: 2.5)
+  ],
+  ids = [
+    'trigonometric',
+    'exponential',
+    'special',
+    'absolute_and_limits',
+    'integer',
+    'piecewise',
+    'constant',
+    'number'
+  ]
+)
+def test_population_accepts_mathematical_functions(function, expected) -> None:
+  _, solution, result, _ = build_population(function).canonical_algorithm(
+    RANDOM_SEED = 1
+  )
+
+  assert float(result) == pytest.approx(expected(solution['x']))
+  assert float(result) == pytest.approx(min(expected(n) for n in range(1, 6)))
+
+def answer_example(monkeypatch, *answers) -> None:
+  remaining_answers = iter(answers)
+  monkeypatch.setattr(builtins, 'input', lambda _: next(remaining_answers))
+
+def test_example_does_not_execute_the_variable_names(monkeypatch, executions) -> None:
+  answer_example(monkeypatch, CODE, '1', '1', '2', 'y', '0', '4', '1')
+
+  with pytest.raises(ValueError, match = 'not a valid variable name'):
+    canonical_algorithm()
+
+  assert executions == []
+
+@pytest.mark.parametrize('name', ['x', 'E'])
+def test_example_solves_the_typed_equation(monkeypatch, name) -> None:
+  # 2 * name ^ 2 = 3
+  answer_example(monkeypatch, name, '2', '2', '3', 'y', '0', '4', '1')
+
+  _, solution, result, _, _ = canonical_algorithm(random_seed = 1)
+
+  assert solution == {name: 0.0}
+  assert float(result) == -3
