@@ -2,6 +2,7 @@ from json import loads
 from typing import Dict, List, Sequence, Tuple, Union
 
 from evo_tools.bin_gray import get_binary_from_custom_representation
+from evo_tools.helpers import evaluate_function
 
 class Individual():
   """
@@ -72,12 +73,11 @@ class Individual():
     if self._objective_value is not None:
       return self._objective_value
 
-    f = self._function
-
-    for i, n in enumerate(self._numbers_array):
-      f = f.subs(self._variables_array[i], n)
-
-    return float(f)
+    return float(evaluate_function(
+      self._function,
+      self._variables_array,
+      self._numbers_array
+    ))
 
   def __str__(self) -> str:
     return f'{{ \

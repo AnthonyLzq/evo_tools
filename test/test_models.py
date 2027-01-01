@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from sympy import sympify
+from sympy import symbols, sympify
 
 from evo_tools.models import Individual
 
@@ -18,6 +18,12 @@ def test_individual_get_fitness_reuses_parsed_numbers() -> None:
 
   with patch('evo_tools.models.loads', side_effect = AssertionError('unexpected loads')):
     assert individual.get_fitness() == 4.0
+
+def test_individual_get_fitness_supports_symbols_with_assumptions() -> None:
+  x = symbols('x', real = True)
+  individual = Individual('10', '11', 0, [2], '[2.0]', x ** 2 + 1, ['x'])
+
+  assert individual.get_fitness() == 5.0
 
 def test_individual_caches_bits_metadata_and_owns_input_lists() -> None:
   bits = [1, 2, 3]

@@ -1,6 +1,8 @@
 from typing import List, Sequence
 from functools import reduce
 
+from sympy import exp
+
 def sub_strings_by_array(s: str, l: Sequence[int]) -> List[str]:
   """
   Function to split a string based in a list of sizes.
@@ -39,3 +41,35 @@ def sub_strings_by_array(s: str, l: Sequence[int]) -> List[str]:
     i += 1
 
   return sub_strings
+
+def evaluate_function(
+  function: exp,
+  variables_array: Sequence[str],
+  values: Sequence[float]
+) -> exp:
+  """
+  Function to replace every variable of a SymPy expression with its value.
+
+  Variables are matched by name against the symbols of the expression. Passing
+  the name to subs would create a symbol without assumptions, which is not equal
+  to one such as symbols('x', real = True), so nothing would be replaced.
+
+  Args:
+    function (exp):
+      SymPy expression to evaluate.
+
+    variables_array (Sequence[str]):
+      Names of the variables.
+
+    values (Sequence[float]):
+      Value of each variable, in the same order as the names.
+
+  Returns:
+    exp: the expression with the variables replaced.
+  """
+  for variable, value in zip(variables_array, values):
+    for symbol in function.free_symbols:
+      if str(symbol) == variable:
+        function = function.subs(symbol, value)
+
+  return function

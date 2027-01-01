@@ -3,7 +3,7 @@ from typing import Dict, List, Sequence, Tuple, Union
 from sympy import exp
 
 from evo_tools.bin_gray import binary_to_float
-from evo_tools.helpers import sub_strings_by_array
+from evo_tools.helpers import evaluate_function, sub_strings_by_array
 from evo_tools.models import Individual, SubPopulation
 
 def decode_binary_segments(
@@ -118,18 +118,6 @@ def decode_individual(
     return binaries, []
 
   return binaries, decoded_numbers
-
-def evaluate_function(
-  parsed_function,
-  variables_array: List[str],
-  values: Sequence[float]
-) -> exp:
-  function = parsed_function
-
-  for i, variable in enumerate(variables_array):
-    function = function.subs(variable, values[i])
-
-  return function
 
 def build_solution(
   floats: Sequence[float],

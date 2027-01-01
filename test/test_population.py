@@ -377,6 +377,47 @@ def test_population_rejects_string_objective_functions() -> None:
       'x + 1'
     )
 
+@pytest.mark.parametrize(
+  'assumptions',
+  [{}, {'real': True}, {'integer': True}, {'nonnegative': True}]
+)
+def test_canonical_algorithm_evaluates_result_for_symbols_with_assumptions(
+  assumptions
+) -> None:
+  x, y = symbols('x y', **assumptions)
+  population = Population(
+    [(0, 5), (0, 5)],
+    1,
+    1,
+    0.05,
+    'x y',
+    x ** 2 + 3 * y + 1,
+    sample_size = 6
+  )
+
+  _, solution, result, _ = population.canonical_algorithm(
+    ITERATIONS = 3,
+    RANDOM_SEED = 1
+  )
+
+  assert float(result) == solution['x'] ** 2 + 3 * solution['y'] + 1
+
+def test_canonical_algorithm_prints_population_for_symbols_with_assumptions(
+  capsys
+) -> None:
+  x = symbols('x', real = True)
+  population = Population([(0, 2)], 1, 1, 0.05, 'x', x + 7, sample_size = 3)
+
+  _, _, result, _ = population.canonical_algorithm(
+    ITERATIONS = 2,
+    PRINT = True,
+    RANDOM_SEED = 1
+  )
+  output = capsys.readouterr().out
+
+  assert 'fitness=7.0' in output
+  assert f'Evaluation: {result}' in output
+
 def test_canonical_algorithm_solves_reference_knapsack_case() -> None:
   weights = [10, 20, 30, 5, 15, 25, 7, 12, 18, 3]
   values = [60, 100, 120, 30, 80, 90, 40, 70, 85, 20]
