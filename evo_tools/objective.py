@@ -1,11 +1,10 @@
 import ast
-import builtins
 import math
 from keyword import iskeyword
 from numbers import Number
-from typing import Any, Callable, List, Set
+from typing import Any, Callable, Dict, List, Set
 
-from sympy import Basic, Dummy, lambdify, preorder_traversal
+from sympy import Basic, Dummy, Idx, Symbol, lambdify, preorder_traversal
 from sympy.core.function import AppliedUndef
 from sympy.printing.pycode import PythonCodePrinter
 
@@ -78,7 +77,7 @@ def _reject(part: str) -> None:
     f'This is not supported: {part}'
   )
 
-def _validate_code(code: str, variables: Set[str]) -> None:
+def _validate_code(code: str, names: Set[str]) -> None:
   """
   Function to check that the source code of an objective only calculates a number.
 
@@ -86,43 +85,34 @@ def _validate_code(code: str, variables: Set[str]) -> None:
     code (str):
       Python expression to check. It is not executed.
 
-    variables (Set[str]):
-      Names of the variables that the code can use.
+    names (Set[str]):
+      Names of the variables and of the indexes of sums.
 
   Raises:
     ValueError: when the code has something that is not in ALLOWED_SYNTAX, or uses
-    a name that is not a variable or one of ALLOWED_FUNCTIONS.
+    a name that is not in names, ALLOWED_FUNCTIONS or ALLOWED_MODULES.
   """
   try:
     nodes = list(ast.walk(ast.parse(code, mode = 'eval')))
   except SyntaxError:
     _reject(repr(code))
 
-  # Python normalizes the names of the code, so they are read from it.
-  indexes = {
-    node.id
-    for node in nodes
-    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-  }
-
-  # An index only exists inside of its sum. Outside of it, the same name would be
-  # the one of Python.
-  for name in indexes.intersection(dir(builtins)):
-    _reject(repr(name))
-
-  names = ALLOWED_FUNCTIONS | ALLOWED_MODULES | indexes | {
-    ast.parse(name, mode = 'eval').body.id for name in variables
-  }
+  # Python normalizes the names of the code, so these must be normalized too.
+  assignable_names = {ast.parse(name, mode = 'eval').body.id for name in names}
+  readable_names = assignable_names | ALLOWED_FUNCTIONS | ALLOWED_MODULES
 
   for node in nodes:
     if not isinstance(node, ALLOWED_SYNTAX):
       _reject(type(node).__name__)
 
-    if isinstance(node, ast.Name) and node.id not in names:
+    if isinstance(node, ast.Name) and node.id not in (
+      readable_names if isinstance(node.ctx, ast.Load) else assignable_names
+    ):
       _reject(repr(node.id))
 
     if isinstance(node, ast.Attribute) and not (
-      isinstance(node.value, ast.Name)
+      isinstance(node.ctx, ast.Load)
+      and isinstance(node.value, ast.Name)
       and node.value.id in ALLOWED_MODULES
       and node.attr in ALLOWED_FUNCTIONS
     ):
@@ -130,8 +120,9 @@ def _validate_code(code: str, variables: Set[str]) -> None:
 
 class _ObjectivePrinter(PythonCodePrinter):
   """
-  Printer that lambdify uses to convert an objective to source code. It checks the
-  code before lambdify executes it.
+  Printer that lambdify uses to convert an objective to source code. It only writes
+  the names of the variables, which are already validated, and checks the code
+  before lambdify executes it.
   """
   def __init__(self, variables_array: List[str]) -> None:
     # The same settings that lambdify uses for the math module.
@@ -142,6 +133,29 @@ class _ObjectivePrinter(PythonCodePrinter):
       'user_functions': {}
     })
     self._variables = set(variables_array)
+    self._indexes: Dict[Symbol, str] = {}
+
+  def _print_Symbol(self, expr: Symbol) -> str:
+    # The name of a Dummy is not unique, so it is never the name of a variable.
+    if expr.name in self._variables and not isinstance(expr, Dummy):
+      return expr.name
+
+    # Other symbols, such as the index of a sum, can have any text as their name.
+    # It is replaced, so that the text is never part of the code.
+    if expr not in self._indexes:
+      name = f'index_{len(self._indexes)}'
+
+      while name in self._variables:
+        name += '_'
+
+      self._indexes[expr] = name
+
+    return self._indexes[expr]
+
+  _print_Dummy = _print_Symbol
+
+  def _print_Idx(self, expr: Idx) -> str:
+    return self._print(expr.label)
 
   def doprint(self, expr: Any, assign_to: Any = None) -> str:
     try:
@@ -149,11 +163,7 @@ class _ObjectivePrinter(PythonCodePrinter):
     except NotImplementedError:
       _reject(str(expr))
 
-    if isinstance(expr, Dummy):
-      # lambdify creates these variables to replace the ones of a Subs.
-      self._variables.add(code)
-
-    _validate_code(code, self._variables)
+    _validate_code(code, self._variables.union(self._indexes.values()))
 
     return code
 

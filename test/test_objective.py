@@ -1,10 +1,11 @@
 import builtins
 import math
+from contextlib import suppress
 
 import pytest
 from sympy import Abs, Dict, Dummy, Expr, Function, Idx, IndexedBase, Lambda, \
-  MatrixSymbol, Max, Min, Mod, Or, Piecewise, Product, Rational, Sum, Symbol, Tuple, atan2, \
-  besselj, cos, erf, exp, floor, gamma, log, pi, sin, sqrt, symbols
+  MatrixSymbol, Max, Min, Mod, Or, Piecewise, Product, Rational, Subs, Sum, Symbol, \
+  Tuple, atan2, besselj, cos, erf, exp, floor, gamma, log, pi, sin, sqrt, symbols
 from sympy.codegen.ast import FunctionCall
 from sympy.codegen.cfunctions import log1p
 from sympy.utilities.lambdify import implemented_function
@@ -80,7 +81,6 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
   'function, message',
   [
     (x + Symbol(CODE), 'not in variables'),
-    (Sum(x, (Symbol(f'i in [{CODE}] for i'), 1, 3)), 'mathematical'),
     (Lambda(Symbol(CODE), x), 'mathematical'),
     (x + y, "not in variables: 'y'"),
     (Function('record_execution')(x), 'mathematical'),
@@ -94,10 +94,6 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
     (FunctionCall('record_execution', [x]), 'mathematical'),
     (x + IndexedBase(f'{CODE} or a')[0], 'not in variables'),
     (x + MatrixSymbol(f'{CODE} or a', 1, 1)[0, 0], 'not in variables'),
-    (Sum(x, (Symbol(f'i in [1]) + {CODE} + sum(x for i'), 1, 3)), 'mathematical'),
-    (Sum(x, (Symbol('eval in [1]) + eval("1") + sum(x for i'), 1, 3)), 'mathematical'),
-    (Sum(x, (Symbol('i in [().__class__] for i'), 1, 3)), 'mathematical'),
-    (Sum(x, (Symbol(f'i in [1]))\n{CODE}\n(sum(x for i'), 1, 3)), 'mathematical'),
     (besselj(0, x), "'besselj'"),
     (Product(x + i, (i, 1, 3)), 'Product'),
     (Tuple(x, x), 'mathematical'),
@@ -106,7 +102,6 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
   ],
   ids = [
     'symbol',
-    'bound_symbol',
     'lambda_argument',
     'unknown_symbol',
     'undefined_function',
@@ -117,10 +112,6 @@ def test_population_rejects_python_functions_as_objective(executions) -> None:
     'code_generation',
     'indexed',
     'matrix_symbol',
-    'closed_sum',
-    'hidden_builtin',
-    'attribute',
-    'new_line',
     'function_without_translation',
     'operation_without_translation',
     'sympy_tuple',
@@ -170,16 +161,71 @@ def test_population_rejects_text_outside_of_the_arguments(
 
 @pytest.mark.parametrize(
   'index',
-  [i, Idx('i'), Dummy('i'), Symbol('lambda'), Symbol('k_{1}')],
-  ids = ['symbol', 'idx', 'dummy', 'keyword', 'subscript']
+  [
+    i,
+    Idx('i'),
+    Dummy('i'),
+    Symbol('lambda'),
+    Symbol('len'),
+    Symbol('k_{1}'),
+    Symbol('builtins.record_execution'),
+    Symbol(f'i in [{CODE}] for i'),
+    Symbol(f'i in [1]) + {CODE} + sum(x for i'),
+    Symbol(f'i in [1]))\n{CODE}\n(sum(x for i'),
+    Dummy(f'i in [{CODE}] for i #'),
+    Idx(f'i in [{CODE}] for i')
+  ],
+  ids = [
+    'symbol',
+    'idx',
+    'dummy',
+    'keyword',
+    'builtin',
+    'subscript',
+    'assignment',
+    'code',
+    'closed_sum',
+    'new_line',
+    'dummy_with_code',
+    'idx_with_code'
+  ]
 )
-def test_population_accepts_any_name_for_the_index_of_a_sum(index) -> None:
+def test_population_does_not_execute_the_index_of_a_sum(index, executions) -> None:
+  record_execution = builtins.record_execution
   _, solution, result, _ = build_population(
     Sum(x * index, (index, 1, 3))
   ).canonical_algorithm(RANDOM_SEED = 1)
 
   assert solution == {'x': 1.0}
   assert float(result) == 6
+  assert executions == []
+  assert builtins.record_execution is record_execution
+
+def test_population_does_not_mix_an_index_with_a_variable() -> None:
+  # SymPy writes both names as k_1.
+  variable, index = symbols('k_1 k_{1}')
+  _, solution, result, _ = build_population(
+    Sum(variable * index, (index, 1, 3)),
+    variables = 'k_1'
+  ).canonical_algorithm(MINIMIZE = False, RANDOM_SEED = 1)
+
+  assert solution == {'k_1': 5.0}
+  assert float(result) == 30
+
+def test_population_does_not_execute_the_names_of_a_substitution(executions) -> None:
+  dummy = Dummy('eval #')
+  index = Symbol(f'i in range(eval({CODE!r})) for j')
+  function = Subs(
+    Piecewise((Sum(x, (index, 1, 3)), x > 0), (Subs(y, y, dummy), True)),
+    dummy,
+    1
+  )
+
+  # SymPy cannot evaluate a substitution inside of another one.
+  with suppress(NameError, ValueError):
+    build_population(function).canonical_algorithm(ITERATIONS = 1)
+
+  assert executions == []
 
 @pytest.mark.parametrize(
   'function, expected',
