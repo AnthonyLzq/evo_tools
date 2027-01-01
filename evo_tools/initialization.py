@@ -1,7 +1,7 @@
 from typing import List, Tuple, Union
 
 from evo_tools.bin_gray import get_binary_from_custom_representation, \
-  get_float_from_custom_representation, get_gray_from_custom_representation
+  get_float_from_custom_representation
 from evo_tools.models import Individual, SubPopulation
 from evo_tools.phenotype import build_individual
 from evo_tools.randomness import sample_with_replacement, sample_without_replacement
@@ -29,22 +29,17 @@ def build_initial_individual(
   variables_array: List[str]
 ) -> Individual:
   selected_numbers = [current_sample[index] for current_sample in samples]
-  binary = ''.join(
+  binaries = [
     get_binary_from_custom_representation(number)
     for number in selected_numbers
-  )
-  gray = ''.join(
-    get_gray_from_custom_representation(number)
-    for number in selected_numbers
-  )
+  ]
   numbers = '[' + ', '.join(
     get_float_from_custom_representation(number)
     for number in selected_numbers
   ) + ']'
 
   return build_individual(
-    binary,
-    gray,
+    binaries,
     bits,
     sub_populations,
     precision,

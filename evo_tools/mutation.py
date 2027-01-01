@@ -1,7 +1,7 @@
 from typing import List, Union
 
-from evo_tools.bin_gray import binary_to_gray, format_to_n_bits, \
-  mutate_n_bits_from_binary_or_gray, mutation_binary_or_gray_by_flipping
+from evo_tools.bin_gray import mutate_n_bits_from_binary_or_gray, \
+  mutation_binary_or_gray_by_flipping
 from evo_tools.models import Individual, SubPopulation
 from evo_tools.phenotype import build_individual_if_valid
 from evo_tools.randomness import random_probability
@@ -45,20 +45,14 @@ def mutate_individual(
 ) -> Union[Individual, None]:
   attempts = 0
   bits = child.get_bits_tuple()
-  total_bits = child.get_total_bits()
 
   while True:
     binary = apply_mutation(
       mutation_method,
       child.get_binary()
     )
-    gray = format_to_n_bits(
-      binary_to_gray(binary),
-      total_bits
-    )
     valid_mutation = build_individual_if_valid(
       binary,
-      gray,
       bits,
       sub_populations,
       precision,

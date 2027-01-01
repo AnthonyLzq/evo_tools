@@ -16,7 +16,6 @@ CROSSOVER_METHODS = (
 
 def _build_valid_children(
   binary_children: List[str],
-  gray_children: List[str],
   bits: Tuple[int, ...],
   sub_populations: List[SubPopulation],
   precision: Union[float, int],
@@ -25,10 +24,9 @@ def _build_valid_children(
 ) -> List[Individual]:
   valid_children: List[Individual] = []
 
-  for binary_child, gray_child in zip(binary_children, gray_children):
+  for binary_child in binary_children:
     valid_child = build_individual_if_valid(
       binary_child,
-      gray_child,
       bits,
       sub_populations,
       precision,
@@ -61,9 +59,7 @@ def crossover_one_point(
       points = [i for i in range(0, total_bits)]
       first_parent, second_parent = parent
       binary_p1, binary_p2 = first_parent.get_binary(), second_parent.get_binary()
-      gray_p1, gray_p2 = first_parent.get_gray(), second_parent.get_gray()
       binary_children: List[str] = []
-      gray_children: List[str] = []
       attempts = 0
       valid_children: List[Individual] = []
 
@@ -73,13 +69,8 @@ def crossover_one_point(
           binary_p1[:point] + binary_p2[point:],
           binary_p2[:point] + binary_p1[point:]
         ]
-        gray_children = [
-          gray_p1[:point] + gray_p2[point:],
-          gray_p2[:point] + gray_p1[point:]
-        ]
         valid_children = _build_valid_children(
           binary_children,
-          gray_children,
           bits,
           sub_populations,
           precision,
@@ -121,9 +112,7 @@ def crossover_two_points(
       points = [i for i in range(0, total_bits)]
       first_parent, second_parent = parent
       binary_p1, binary_p2 = first_parent.get_binary(), second_parent.get_binary()
-      gray_p1, gray_p2 = first_parent.get_gray(), second_parent.get_gray()
       binary_children: List[str] = []
-      gray_children: List[str] = []
       attempts = 0
       valid_children: List[Individual] = []
 
@@ -141,13 +130,8 @@ def crossover_two_points(
           binary_p1[:point_min] + binary_p2[point_min:point_max] + binary_p1[point_max:],
           binary_p2[:point_min] + binary_p1[point_min:point_max] + binary_p2[point_max:]
         ]
-        gray_children = [
-          gray_p1[:point_min] + gray_p2[point_min:point_max] + gray_p1[point_max:],
-          gray_p2[:point_min] + gray_p1[point_min:point_max] + gray_p2[point_max:]
-        ]
         valid_children = _build_valid_children(
           binary_children,
-          gray_children,
           bits,
           sub_populations,
           precision,
@@ -183,26 +167,19 @@ def crossover_uniform(
     if random_probability() < crossover_rate:
       first_parent, second_parent = parent
       binary_p1, binary_p2 = first_parent.get_binary(), second_parent.get_binary()
-      gray_p1, gray_p2 = first_parent.get_gray(), second_parent.get_gray()
       mask = generate_random_binary_with_a_len(total_bits)
       binary_children: List[str] = ['', '']
-      gray_children: List[str] = ['', '']
 
       for i, mask_element in enumerate(mask):
         if mask_element == '0':
           binary_children[0] += binary_p1[i]
-          gray_children[0] += gray_p1[i]
           binary_children[1] += binary_p2[i]
-          gray_children[1] += gray_p2[i]
         else:
           binary_children[0] += binary_p2[i]
-          gray_children[0] += gray_p2[i]
           binary_children[1] += binary_p1[i]
-          gray_children[1] += gray_p1[i]
 
       children.extend(_build_valid_children(
         binary_children,
-        gray_children,
         bits,
         sub_populations,
         precision,

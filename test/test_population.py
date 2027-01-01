@@ -5,9 +5,13 @@ import pytest
 from sympy import Piecewise, symbols, sympify
 from unittest.mock import patch
 
+from evo_tools.bin_gray import binary_to_gray, format_to_n_bits
+from evo_tools.crossover import CROSSOVER_METHODS
 from evo_tools.generation import _compose_next_population, initialize_canonical_state
+from evo_tools.helpers import sub_strings_by_array
 from evo_tools.initialization import select_initial_population
 from evo_tools.models import Individual
+from evo_tools.mutation import MUTATION_METHODS
 from evo_tools.population import Population
 from evo_tools.randomness import random_probability
 from evo_tools.scoring import rank_population
@@ -462,6 +466,37 @@ def test_canonical_algorithm_returns_best_individual_of_the_whole_run(
   assert float(result) == float(objective.subs(x, expected_value))
   assert scores == [1.0, 2.0, 3.0]
   assert fitness_avg[1:] == [generation[3] for generation in generations]
+
+@pytest.mark.parametrize('mutation_method', MUTATION_METHODS)
+@pytest.mark.parametrize('crossover_method', CROSSOVER_METHODS)
+def test_canonical_algorithm_keeps_gray_code_consistent_with_binary(
+  crossover_method,
+  mutation_method
+) -> None:
+  population = Population(
+    [(-5, 5), (-5, 5)],
+    0.1,
+    1,
+    0.5,
+    'x y',
+    sympify('x ** 2 + y ** 2'),
+    sample_size = 20
+  )
+
+  population.canonical_algorithm(
+    ITERATIONS = 4,
+    CROSSOVER_METHOD = crossover_method,
+    MUTATION_METHOD = mutation_method,
+    RANDOM_SEED = 1
+  )
+
+  for individual in population._current_population:
+    binaries = sub_strings_by_array(individual.get_binary(), individual.get_bits())
+
+    assert individual.get_gray() == ''.join(
+      format_to_n_bits(binary_to_gray(binary), len(binary))
+      for binary in binaries
+    )
 
 def test_canonical_algorithm_solves_reference_knapsack_case() -> None:
   weights = [10, 20, 30, 5, 15, 25, 7, 12, 18, 3]

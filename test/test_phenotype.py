@@ -18,7 +18,6 @@ def test_build_individual_if_valid_reuses_decoding_for_valid_binary() -> None:
   bits = [population._sub_populations[0].bits]
   individual = build_individual_if_valid(
     '00',
-    '00',
     bits,
     population._sub_populations,
     population._precision,
@@ -48,7 +47,6 @@ def test_build_individual_if_valid_returns_none_for_invalid_binary() -> None:
 
   assert build_individual_if_valid(
     '11',
-    '10',
     bits,
     population._sub_populations,
     population._precision,
@@ -67,7 +65,6 @@ def test_evaluate_individual_objective_reuses_cached_numbers_without_debug() -> 
   )
   individual = build_individual_if_valid(
     '10',
-    '11',
     [population._sub_populations[0].bits],
     population._sub_populations,
     population._precision,

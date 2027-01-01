@@ -2,7 +2,7 @@ from typing import Dict, List, Sequence, Tuple, Union
 
 from sympy import exp
 
-from evo_tools.bin_gray import binary_to_float
+from evo_tools.bin_gray import binary_to_float, binary_to_gray, format_to_n_bits
 from evo_tools.helpers import evaluate_function, sub_strings_by_array
 from evo_tools.models import Individual, SubPopulation
 
@@ -26,6 +26,13 @@ def decode_binary_segments(
 
   return decoded_strings, decoded_numbers
 
+def _gray_from_binary_segments(binaries: List[str]) -> str:
+  # Each variable has its own gray code, so the segments are converted one by one.
+  return ''.join(
+    format_to_n_bits(binary_to_gray(binary), len(binary))
+    for binary in binaries
+  )
+
 def _numbers_repr_from_decoded_strings(decoded_strings: List[str]) -> str:
   return '[' + ', '.join(decoded_strings) + ']'
 
@@ -41,8 +48,7 @@ def chromosome_to_numbers_repr(
   return _numbers_repr_from_decoded_strings(decoded_strings)
 
 def build_individual(
-  binary: str,
-  gray: str,
+  binaries: List[str],
   bits: Sequence[int],
   sub_populations: List[SubPopulation],
   precision: Union[float, int],
@@ -50,6 +56,8 @@ def build_individual(
   variables_array: List[str],
   numbers_repr: Union[str, None] = None
 ) -> Individual:
+  binary = ''.join(binaries)
+
   if numbers_repr is None:
     numbers_repr = chromosome_to_numbers_repr(
       binary,
@@ -60,7 +68,7 @@ def build_individual(
 
   return Individual(
     binary,
-    gray,
+    _gray_from_binary_segments(binaries),
     0,
     bits,
     numbers_repr,
@@ -70,7 +78,6 @@ def build_individual(
 
 def build_individual_if_valid(
   binary: str,
-  gray: str,
   bits: Sequence[int],
   sub_populations: List[SubPopulation],
   precision: Union[float, int],
@@ -89,8 +96,7 @@ def build_individual_if_valid(
     return None
 
   return build_individual(
-    binary,
-    gray,
+    binaries,
     bits,
     sub_populations,
     precision,
